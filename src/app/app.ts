@@ -1,12 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { TopBar } from './layout/top-bar/top-bar';
 
 @Component({
-  imports: [RouterOutlet],
   selector: 'em-root',
-  styleUrl: './app.scss',
+  imports: [RouterOutlet, TopBar],
   templateUrl: './app.html',
+  styleUrl: './app.scss',
 })
-export class App {
-  protected readonly title = signal('emergency-management-front');
-}
+export class App {}

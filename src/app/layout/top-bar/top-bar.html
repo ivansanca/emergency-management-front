@@ -1,0 +1,17 @@
+<header class="top-bar">
+  <span class="brand">Emergencias Cantabria</span>
+
+  <nav class="sections" aria-label="Principal">
+    <ul>
+      @for (section of sections; track section.path) {
+        <li>
+          <a [routerLink]="section.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+            {{ section.label }}
+          </a>
+        </li>
+      }
+    </ul>
+  </nav>
+
+  <a class="new-report" matButton="filled" routerLink="/incidentes/nuevo">Nuevo aviso</a>
+</header>
