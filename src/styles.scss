@@ -1,1 +1,93 @@
-/* You can add global styles to this file, and also import other style files */
+@use '@angular/material' as mat;
+@use './styles/theme-colors' as theme;
+
+:root {
+  --em-ink: #17211e;
+  --em-pine: #0e5a4c;
+  --em-background: #f2f4f3;
+  --em-line: #d5dcd8;
+  --em-on-dark: #ffffff;
+  --em-on-dark-muted: #c9d1cd;
+  --em-on-dark-accent: #90d4c1;
+
+  // Severity ramp, from least to most severe. It never stands alone: always next
+  // to the scale, the number and the description. Ochre and amber stay below 3:1
+  // on white, so they go as fills behind ink text, not as text colors.
+  --em-severity-ochre: #b89a12;
+  --em-severity-amber: #d9822b;
+  --em-severity-orange: #d2541c;
+  --em-severity-red: #a31621;
+
+  --em-font-heading: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+  --em-font-text: 'Atkinson Hyperlegible Next', Arial, sans-serif;
+}
+
+html {
+  height: 100%;
+  color-scheme: light;
+
+  @include mat.theme(
+    (
+      color: (
+        theme-type: light,
+        primary: theme.$primary-palette,
+        tertiary: theme.$tertiary-palette,
+      ),
+      typography: (
+        plain-family: var(--em-font-text),
+        brand-family: var(--em-font-heading),
+        regular-weight: 400,
+        medium-weight: 600,
+        bold-weight: 700,
+      ),
+      density: 0,
+    )
+  );
+
+  // The generated palettes put each seed color at whatever tone it falls in,
+  // so the exact brand colors are pinned on the roles that carry them.
+  @include mat.theme-overrides(
+    (
+      primary: #0e5a4c,
+      background: #f2f4f3,
+      on-background: #17211e,
+      surface: #f2f4f3,
+      on-surface: #17211e,
+      outline-variant: #d5dcd8,
+    )
+  );
+
+  @media (prefers-contrast: more) {
+    @include theme.high-contrast-overrides(light);
+  }
+}
+
+body {
+  min-height: 100%;
+  margin: 0;
+  background-color: var(--mat-sys-background);
+  color: var(--mat-sys-on-background);
+  font: var(--mat-sys-body-large);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 0.5rem;
+  font-family: var(--em-font-heading);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 2rem;
+}
+
+a {
+  color: var(--em-pine);
+}
+
+:focus-visible {
+  outline: 3px solid var(--em-pine);
+  outline-offset: 2px;
+}

@@ -1,0 +1,61 @@
+.top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 2rem;
+  padding-inline: 1.5rem;
+  background-color: var(--em-ink);
+  color: var(--em-on-dark);
+
+  :focus-visible {
+    outline-color: var(--em-on-dark);
+  }
+}
+
+.brand {
+  font-family: var(--em-font-heading);
+  font-size: 1.375rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sections ul {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sections a {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 4rem;
+  padding-inline: 1rem;
+  border-block: 4px solid transparent;
+  color: var(--em-on-dark-muted);
+  font-family: var(--em-font-heading);
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--em-on-dark);
+    background-color: rgb(255 255 255 / 8%);
+  }
+
+  &:focus-visible {
+    outline-offset: -4px;
+  }
+
+  // The active section is marked by the bar and the weight, not only by color.
+  &.active {
+    border-bottom-color: var(--em-on-dark-accent);
+    color: var(--em-on-dark);
+    font-weight: 700;
+  }
+}
+
+.new-report {
+  margin-inline-start: auto;
+}
