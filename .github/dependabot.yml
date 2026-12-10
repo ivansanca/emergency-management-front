@@ -9,6 +9,10 @@ updates:
       angular:
         patterns:
           - '@angular/*'
+    # Angular pins the TypeScript minor it supports; it moves with ng update.
+    ignore:
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
 
   - package-ecosystem: github-actions
     directory: /
