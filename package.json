@@ -10,7 +10,8 @@
     "test:ci": "ng test --no-watch --coverage",
     "lint": "ng lint",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "api:types": "openapi-typescript ../emergency-management/target/openapi/api-docs.json --output src/app/core/api/generated/api.d.ts --alphabetize --root-types --root-types-no-schema-prefix --root-types-keep-casing"
   },
   "private": true,
   "packageManager": "npm@11.21.3",
@@ -40,9 +41,15 @@
     "eslint": "^10.14.0",
     "eslint-config-prettier": "^10.2.0",
     "jsdom": "^31.0.0",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
     "typescript-eslint": "8.75.0",
     "vitest": "^5.0.0"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   }
 }

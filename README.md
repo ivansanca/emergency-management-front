@@ -6,8 +6,8 @@ avisos. Solo habla con la API REST del núcleo
 ([emergency-management](https://github.com/ivansanca/emergency-management-back)),
 nunca directamente con Kafka ni con Neo4j.
 
-Por ahora es el esqueleto: la barra superior, las rutas y una página
-provisional en cada una.
+Por ahora tiene la barra superior, las rutas con una página provisional en
+cada una y la capa de datos que usarán las pantallas.
 
 ## Tecnologías
 
@@ -74,13 +74,15 @@ en su propio fichero JavaScript.
 
 ## Estructura
 
-| Carpeta                   | Contenido                                                                                             |
-| ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `src/app/core`            | Servicios de toda la aplicación: título de la página; más adelante, cliente de la API e interceptores |
-| `src/app/layout`          | Barra superior y página «No encontrado»                                                               |
-| `src/app/shared`          | Componentes reutilizables entre áreas (se crea con el primero)                                        |
-| `src/app/features/<área>` | Pantallas de cada área, con sus rutas                                                                 |
-| `src/styles`              | Paletas del tema de Material 3                                                                        |
+| Carpeta                   | Contenido                                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------------- |
+| `src/app/core`            | Servicios de toda la aplicación: título de la página y reloj                                       |
+| `src/app/core/api`        | Cliente de la API: servicios por área, interceptor de errores y tipos generados (`generated`)      |
+| `src/app/core/catalog`    | Nombres en español de los códigos: catálogo del núcleo y textos de estados y orígenes              |
+| `src/app/layout`          | Barra superior, aviso «El núcleo no está disponible» y página «No encontrado»                      |
+| `src/app/shared`          | Lo reutilizable entre áreas: formatos de horas, tiempos, distancias y duraciones (`shared/format`) |
+| `src/app/features/<área>` | Pantallas de cada área, con sus rutas                                                              |
+| `src/styles`              | Paletas del tema de Material 3                                                                     |
 
 Los colores de la marca y la rampa de gravedad están como variables CSS en
 [`src/styles.scss`](src/styles.scss) (`--em-ink`, `--em-pine`,
@@ -97,9 +99,100 @@ Los colores de la marca y la rampa de gravedad están como variables CSS en
 | `npm run lint`         | ESLint sobre `src` (TypeScript y plantillas)                   |
 | `npm run format`       | Formatea todo el proyecto con Prettier                         |
 | `npm run format:check` | Comprueba el formato sin cambiar nada                          |
+| `npm run api:types`    | Regenera los tipos de la API a partir del contrato del núcleo  |
 
 ESLint revisa el código y Prettier el formato: `eslint-config-prettier`
 desactiva las reglas de ESLint que chocarían con Prettier.
+
+## Capa de datos
+
+### Tipos de la API
+
+Los tipos de `src/app/core/api/generated/api.d.ts` se generan con
+[openapi-typescript](https://openapi-ts.dev) a partir del contrato OpenAPI del
+núcleo. Nadie los edita a mano: cuando cambia la API del núcleo, se regeneran y
+se suben con el cambio.
+
+```bash
+# En emergency-management: compila, pasa los tests y deja el contrato en target/openapi
+./mvnw verify
+# Aquí:
+npm run api:types
+```
+
+El script lee `../emergency-management/target/openapi/api-docs.json`, el
+contrato que deja `mvn verify` del núcleo, en lugar de
+http://localhost:8080/v3/api-docs. Así no hace falta levantar Kafka, Neo4j y el
+núcleo para generar los tipos, y el contrato es el del código que ha pasado sus
+tests, no el de lo que esté arrancado en ese momento. Los dos contratos generan
+el mismo fichero: `--alphabetize` ordena las claves, que springdoc no siempre
+emite en el mismo orden. Para generarlos desde el núcleo arrancado:
+
+```bash
+npx openapi-typescript http://localhost:8080/v3/api-docs --output src/app/core/api/generated/api.d.ts --alphabetize --root-types --root-types-no-schema-prefix --root-types-keep-casing
+```
+
+Los tipos generados se suben al repositorio porque el CI no tiene el núcleo, y
+quedan fuera de ESLint, Prettier, la cobertura y SonarQube Cloud.
+`openapi-typescript` pide TypeScript 5 como dependencia peer; el `overrides`
+de `package.json` le hace usar el TypeScript del proyecto.
+
+El contrato no marca qué campos son obligatorios ni cuáles pueden llegar a
+`null`, así que en los tipos todos los campos de las respuestas son opcionales.
+
+### Servicios
+
+Uno por área, en `src/app/core/api`. Las lecturas son `httpResource` (signals)
+que siguen a sus parámetros; las órdenes, `HttpClient`. Todas las rutas son
+relativas (`/api/...`) y pasan por el proxy.
+
+| Servicio             | Lecturas                                                 | Órdenes                                                                                            |
+| -------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `IncidentsApi`       | `list` (página con filtros), `detail`                    | `create` (con `confirmNew`), `whenRegistered`, `addDetection`, `assign`, `changeSeverity`, `close` |
+| `RecommendationsApi` | `forIncident` (con `needs`)                              |                                                                                                    |
+| `ResourcesApi`       | `list` (con filtros)                                     | `create`                                                                                           |
+| `ZonesApi`           | `list`                                                   |                                                                                                    |
+| `CatalogApi`         | `incidentTypes`, `resourceTypes` (a través de `Catalog`) |                                                                                                    |
+
+El id de un aviso lo crea la consola (`newId`, un UUID) antes del primer envío
+y lo mantiene en los reintentos y en la confirmación: el núcleo no registra dos
+veces el mismo id, y `whenRegistered` pregunta por él hasta que existe, porque
+el núcleo responde 202 antes de registrarlo.
+
+### Errores
+
+`apiErrorInterceptor` convierte toda respuesta de error del núcleo en un
+`ApiError` con un `ApiProblem` tipado:
+
+| Respuesta                   | `kind`            | Quién lo muestra                                           |
+| --------------------------- | ----------------- | ---------------------------------------------------------- |
+| Sin conexión, 502, 503, 504 | `unavailable`     | Aviso global «El núcleo no está disponible» y «Reintentar» |
+| 400                         | `invalid`         | El formulario, con el `detail`                             |
+| 404                         | `not-found`       | Quien hizo la petición                                     |
+| 409 con `nearbyIncident`    | `nearby-incident` | El diálogo del alta (`reportId` y `nearbyIncident`)        |
+| Otro 409 (recurso ocupado…) | `conflict`        | Quien hizo la petición                                     |
+| Cualquier otro              | `unexpected`      | Quien hizo la petición                                     |
+
+El 502 y el 504 son los que da el proxy de `npm start` cuando el núcleo no está
+arrancado. «Reintentar» vuelve a pedir las lecturas que fallaron.
+
+### Textos
+
+`Catalog` carga una sola vez `GET /api/incident-types` y
+`GET /api/resource-types` y da el nombre de un tipo de incidente, el de su
+escala, el texto de un nivel («IGP 2» con su descripción) y el nombre de un
+tipo de recurso. Un código que no está en el catálogo se muestra como «Tipo
+desconocido» y se avisa en la consola del navegador. Los textos de los estados
+y de los orígenes de un incidente, que no están en el catálogo, están en
+[`fixed-labels.ts`](src/app/core/catalog/fixed-labels.ts).
+
+### Formatos
+
+Funciones en `src/app/shared/format/format.ts` y sus pipes: horas en
+Europe/Madrid (`madridTime`: «14:05»; `madridDateTime`: «vie 27 nov, 14:53»),
+tiempo relativo (`relativeTime`: «hace 5 min», con `Clock.now()` para que se
+actualice), kilómetros (`kilometers`: «24,5 km») y minutos (`minutes`:
+«28,5 min»), con espacio de no separación entre el número y la unidad.
 
 ## Tests
 
