@@ -1,0 +1,8 @@
+<div aria-live="assertive" aria-atomic="true">
+  @if (availability.unavailable()) {
+    <div class="notice">
+      <p>El núcleo no está disponible</p>
+      <button matButton="outlined" type="button" (click)="availability.retry()">Reintentar</button>
+    </div>
+  }
+</div>

@@ -76,7 +76,12 @@
           "options": {
             "coverageReporters": ["text-summary", "lcov"],
             "coverageInclude": ["src/**/*.ts"],
-            "coverageExclude": ["src/main.ts", "src/app/app.config.ts", "src/environments/**"],
+            "coverageExclude": [
+              "src/main.ts",
+              "src/app/app.config.ts",
+              "src/environments/**",
+              "src/app/core/api/generated/**"
+            ],
             "coverageThresholds": {
               "statements": 80,
               "branches": 80,
