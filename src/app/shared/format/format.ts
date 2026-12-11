@@ -25,6 +25,18 @@ const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {
 
 const decimalFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 
+/** Every field of a date and time in Madrid, to know its offset from UTC at an instant. */
+const wallClockFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: TIME_ZONE,
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+  hourCycle: 'h23',
+});
+
 /** Keeps the number and its unit on the same line. */
 const NO_BREAK_SPACE = ' ';
 
@@ -84,6 +96,51 @@ export function formatKilometers(value: number | null | undefined): string {
 /** «28,5 min». Empty without a time, as for aerial resources. */
 export function formatMinutes(value: number | null | undefined): string {
   return withUnit(value, 'min');
+}
+
+/** «850 m» below one kilometre, «1,2 km» from there. Empty without a distance. */
+export function formatDistance(meters: number | null | undefined): string {
+  if (meters === null || meters === undefined || !Number.isFinite(meters)) {
+    return '';
+  }
+  const rounded = Math.round(meters);
+  return rounded < 1000 ? `${rounded}${NO_BREAK_SPACE}m` : formatKilometers(meters / 1000);
+}
+
+/**
+ * The instant of a date and time read on a clock in Madrid, as a
+ * datetime-local input gives it («2026-11-27T14:05»), whatever the zone of the
+ * computer. Undefined for an empty or malformed value. In the hour repeated
+ * when summer time ends, it takes the first one.
+ */
+export function madridInstant(local: string): Date | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(local.trim());
+  if (!match) {
+    return undefined;
+  }
+  const [year, month, day, hour, minute, second] = match.slice(1).map((part) => part ?? '0');
+  const wallClock = Date.UTC(+year, +month - 1, +day, +hour, +minute, +second);
+  // The offset depends on the instant, which is what is being found: a second
+  // pass corrects the first guess when it falls on the other side of a change.
+  const guess = wallClock - madridOffset(wallClock);
+  const instant = wallClock - madridOffset(guess);
+  return new Date(instant);
+}
+
+/** Milliseconds Madrid is ahead of UTC at an instant: one hour in winter, two in summer. */
+function madridOffset(instant: number): number {
+  const parts = Object.fromEntries(
+    wallClockFormat.formatToParts(new Date(instant)).map((part) => [part.type, Number(part.value)]),
+  );
+  const wallClock = Date.UTC(
+    parts['year'],
+    parts['month'] - 1,
+    parts['day'],
+    parts['hour'],
+    parts['minute'],
+    parts['second'],
+  );
+  return wallClock - Math.floor(instant / 1000) * 1000;
 }
 
 function withUnit(value: number | null | undefined, unit: string): string {

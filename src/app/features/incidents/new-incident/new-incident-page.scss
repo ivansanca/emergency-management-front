@@ -1,0 +1,224 @@
+:host {
+  display: block;
+  max-width: 52rem;
+  margin: 0 auto;
+}
+
+.page-header {
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--em-line);
+}
+
+.lead {
+  max-width: 60ch;
+  margin: 0;
+}
+
+.report {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.block {
+  min-width: 0;
+  margin: 0;
+  padding: 1rem 1.25rem 1.25rem;
+  border: 1px solid var(--em-line);
+  border-radius: 8px;
+  background-color: #ffffff;
+}
+
+legend {
+  padding: 0 0.25rem;
+  font-family: var(--em-font-heading);
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+
+// Cards for the choices: the whole card is the label of its radio.
+.type-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.75rem;
+}
+
+.levels {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.option {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem;
+  border: 1px solid var(--em-line);
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:has(input:checked) {
+    border-color: var(--em-pine);
+    box-shadow: inset 0 0 0 1px var(--em-pine);
+  }
+
+  &:has(input[aria-invalid='true']) {
+    border-color: var(--mat-sys-error);
+  }
+
+  input {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0.15rem 0 0;
+    accent-color: var(--em-pine);
+  }
+}
+
+.option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.option-name {
+  font-family: var(--em-font-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.option-detail {
+  color: #56615d;
+}
+
+.type-option .option-detail {
+  font-size: 0.875rem;
+}
+
+.location-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.mode {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+
+  input {
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0;
+    accent-color: var(--em-pine);
+  }
+}
+
+// Side by side, or one under the other when narrow: the gap spaces them both ways.
+.coordinates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.field {
+  display: grid;
+  gap: 0.375rem;
+  align-content: start;
+
+  // Only for fields stacked in a block; in the coordinates grid it would push
+  // the longitude below the latitude.
+  & + & {
+    margin-top: 1rem;
+  }
+
+  .coordinates > & + & {
+    margin-top: 0;
+  }
+
+  label {
+    font-weight: 600;
+  }
+
+  input,
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid #56615d;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: var(--em-ink);
+    font: inherit;
+
+    &[aria-invalid='true'] {
+      border-color: var(--mat-sys-error);
+      box-shadow: inset 0 0 0 1px var(--mat-sys-error);
+    }
+  }
+
+  textarea {
+    resize: vertical;
+  }
+}
+
+.time input {
+  max-width: 16rem;
+}
+
+.optional {
+  font-weight: 400;
+  color: #56615d;
+}
+
+.hint {
+  margin: 0;
+  color: #56615d;
+  font-size: 0.875rem;
+}
+
+.coordinates-hint {
+  margin-bottom: 0.75rem;
+}
+
+.field-error,
+.form-error {
+  margin: 0.375rem 0 0;
+  color: var(--mat-sys-error);
+  font-weight: 600;
+}
+
+.form-error {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--mat-sys-error);
+  background-color: #fbeaea;
+}
+
+.status {
+  display: grid;
+  gap: 0.5rem;
+  font-weight: 600;
+
+  &:empty {
+    display: none;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.sent a {
+  margin-left: 0.5rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
