@@ -1,0 +1,39 @@
+<section aria-labelledby="assigned-title">
+  <h2 id="assigned-title">Asignados ahora</h2>
+  @if (assignedNow().length === 0) {
+    <p class="empty">Ningún recurso asignado.</p>
+  } @else {
+    <ul class="assigned">
+      @for (resource of assignedNow(); track resource.id) {
+        <li>
+          <p class="name">{{ resource.name }}</p>
+          <p class="meta">
+            {{ resource.typeName }}
+            @if (resource.zoneName) {
+              · Parque: {{ resource.zoneName }}
+            }
+          </p>
+          <p class="meta">Desde {{ resource.since | madridDateTime }}</p>
+        </li>
+      }
+    </ul>
+  }
+</section>
+
+<section aria-labelledby="history-title">
+  <h2 id="history-title">Historial</h2>
+  @if (history().length === 0) {
+    <p class="empty">Sin actividad.</p>
+  } @else {
+    <ol class="history">
+      @for (entry of history(); track $index) {
+        <li [attr.data-kind]="entry.kind">
+          <p class="when">{{ entry.at | madridDateTime }}</p>
+          <p>
+            <span class="what">{{ entry.title }}:</span> {{ entry.text }}
+          </p>
+        </li>
+      }
+    </ol>
+  }
+</section>

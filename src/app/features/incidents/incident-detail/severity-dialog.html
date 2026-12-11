@@ -1,0 +1,34 @@
+<h2 mat-dialog-title>Cambiar gravedad</h2>
+
+<form (submit)="save($event)">
+  <mat-dialog-content>
+    <fieldset [disabled]="sending()">
+      <legend>{{ typeName() }}: nivel de {{ scale() }}</legend>
+      @for (level of levels(); track level.severity) {
+        <label class="level">
+          <input type="radio" [formField]="severityForm.severity" value="{{ level.severity }}" />
+          <span class="text">
+            <span class="name">
+              {{ scale() }} {{ level.severity }}
+              @if (level.severity === data.severity) {
+                <span class="current">(actual)</span>
+              }
+            </span>
+            <span class="description">{{ level.description }}</span>
+          </span>
+        </label>
+      }
+    </fieldset>
+
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button matButton type="button" mat-dialog-close [disabled]="sending()">Cancelar</button>
+    <button matButton="filled" type="submit" [disabled]="sending() || unchanged()">
+      {{ sending() ? 'Cambiando…' : 'Cambiar gravedad' }}
+    </button>
+  </mat-dialog-actions>
+</form>

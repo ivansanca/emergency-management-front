@@ -1,0 +1,101 @@
+@if (ruleName()) {
+  <p class="rule"><span class="rule-label">Regla aplicada:</span> {{ ruleName() }}</p>
+}
+
+@if (needs().length === 0) {
+  <p class="empty">
+    No hay recursos que recomendar: ninguna regla activa cubre este tipo de incidente y gravedad.
+  </p>
+} @else {
+  <ol class="needs">
+    @for (need of needs(); track need.key) {
+      <li class="need" [class.covered]="need.covered">
+        <div class="need-header">
+          <h3>{{ need.name }}</h3>
+          <p class="count">
+            {{ need.assigned }} de {{ need.quantity }}
+            {{ need.quantity === 1 ? 'asignado' : 'asignados' }}
+            @if (need.covered) {
+              <span class="covered-badge">Cubierta</span>
+            }
+          </p>
+          <span class="segments" aria-hidden="true">
+            @for (filled of need.segments; track $index) {
+              <span class="segment" [class.filled]="filled"></span>
+            }
+          </span>
+        </div>
+
+        @if (need.uncovered > 0) {
+          <p class="shortfall">
+            Faltan {{ need.uncovered }}: no hay más recursos libres que lleguen a tiempo
+          </p>
+        }
+
+        @for (message of orphanFailures(need); track message) {
+          <p class="failure" role="alert">{{ message }}</p>
+        }
+
+        @if (need.candidates.length > 0) {
+          <ol class="candidates" [attr.aria-label]="'Recursos propuestos: ' + need.name">
+            @for (candidate of need.candidates; track candidate.id) {
+              <li class="candidate">
+                <div class="eta">
+                  @if (candidate.time) {
+                    <span class="eta-value">{{ candidate.time }}</span>
+                    <span class="eta-caption">de llegada</span>
+                  } @else if (candidate.aerial) {
+                    <span class="eta-aerial">Aéreo</span>
+                  } @else {
+                    <span class="eta-caption">Sin tiempo estimado</span>
+                  }
+                </div>
+
+                <div class="info">
+                  <p class="name">
+                    <span class="code">{{ candidate.id }}</span> {{ candidate.name }}
+                  </p>
+                  <p class="meta">
+                    {{ candidate.typeName }}
+                    @if (candidate.zoneName) {
+                      · Parque: {{ candidate.zoneName }}
+                    }
+                    @if (candidate.distance) {
+                      · {{ candidate.distance }}
+                    }
+                  </p>
+                  @if (candidate.aerial && !candidate.route) {
+                    <p class="route">Medio aéreo: sin ruta por carretera</p>
+                  } @else if (candidate.route) {
+                    <p class="route">
+                      <span class="visually-hidden">Ruta: </span>{{ candidate.route }}
+                    </p>
+                  }
+                  @if (failureOf(candidate.id); as failure) {
+                    <p class="failure" role="alert">{{ failure }}</p>
+                  }
+                </div>
+
+                <button
+                  matButton="filled"
+                  type="button"
+                  [disabled]="isSending(candidate.id) || isAssigned(candidate.id)"
+                  (click)="assign(candidate.id, need.key)"
+                >
+                  @if (isSending(candidate.id)) {
+                    Asignando…
+                  } @else if (isAssigned(candidate.id)) {
+                    Asignado
+                  } @else {
+                    Asignar
+                  }
+                  <span class="visually-hidden">{{ candidate.id }}</span>
+                </button>
+              </li>
+            }
+          </ol>
+        }
+      </li>
+    }
+  </ol>
+}

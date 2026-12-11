@@ -130,6 +130,27 @@ describe('Catalog', () => {
     expect(catalog.resourceTypeName('RURAL_ENGINE')).toBe('Autobomba rural');
   });
 
+  it('gives the levels of a type and the rule of each one', async () => {
+    expect(catalog.levels('FOREST_FIRE')).toEqual([]);
+    expect(catalog.isAerial('AERIAL_UNIT')).toBe(false);
+
+    await load();
+
+    expect(catalog.levels('STRUCTURE_FIRE').map((level) => level.severity)).toEqual([1, 3]);
+    expect(catalog.levels('FLOOD')).toEqual([]);
+    expect(catalog.ruleName('FOREST_FIRE', 2)).toBe('Incendio forestal - IGP 2');
+    expect(catalog.ruleName('FOREST_FIRE', 4)).toBe('');
+    expect(catalog.ruleName('FOREST_FIRE', undefined)).toBe('');
+  });
+
+  it('says whether a resource type is aerial', async () => {
+    await load();
+
+    expect(catalog.isAerial('AERIAL_UNIT')).toBe(true);
+    expect(catalog.isAerial('RURAL_ENGINE')).toBe(false);
+    expect(catalog.isAerial('SUBMARINE')).toBe(false);
+  });
+
   it('never shows an unknown code, and warns once about it', async () => {
     await load();
 

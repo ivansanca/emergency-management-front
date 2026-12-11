@@ -1,6 +1,6 @@
 import { computed, inject, Injectable, Signal } from '@angular/core';
 import { CatalogApi } from '../api/catalog-api';
-import type { IncidentTypeSummary, ResourceTypeSummary } from '../api/generated/api';
+import type { IncidentTypeSummary, ResourceTypeSummary, SeverityLevel } from '../api/generated/api';
 import { UNKNOWN_TYPE, warnUnknownCode } from './unknown-code';
 
 /** A severity as the operator reads it: never the number alone. */
@@ -70,6 +70,27 @@ export class Catalog {
       label: `${type?.scale ?? UNKNOWN_SCALE} ${severity}`,
       description: level?.description || NO_DESCRIPTION,
     };
+  }
+
+  /** Valid levels of a type, in order, with the rule of each one: the options of a severity change. */
+  levels(code: string | null | undefined): readonly SeverityLevel[] {
+    if (!this.incidentTypesResource.hasValue()) {
+      return [];
+    }
+    return this.knownIncidentType(code)?.levels ?? [];
+  }
+
+  /** Name of the rule the core applies to a type and severity, such as «Incendio forestal - IGP 2». */
+  ruleName(code: string | null | undefined, severity: number | null | undefined): string {
+    return this.levels(code).find((level) => level.severity === severity)?.ruleName ?? '';
+  }
+
+  /** Aerial resources have no road route nor travel time. */
+  isAerial(code: string | null | undefined): boolean {
+    if (!this.resourceTypesResource.hasValue()) {
+      return false;
+    }
+    return this.find(this.resourceTypesByCode, 'resource type', code)?.aerial ?? false;
   }
 
   resourceTypeName(code: string | null | undefined): string {

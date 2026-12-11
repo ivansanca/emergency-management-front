@@ -10,7 +10,7 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { ApiError } from './api-error';
 import { apiErrorInterceptor } from './api-error-interceptor';
-import { apiResource, queryParams, segment } from './api-resource';
+import { apiResource, lastValueOf, queryParams, segment } from './api-resource';
 import { CoreAvailability } from './core-availability';
 
 describe('apiResource', () => {
@@ -82,6 +82,50 @@ describe('apiResource', () => {
 
     httpTesting.expectNone('/api/zones');
     expect(availability.unavailable()).toBe(false);
+  });
+});
+
+describe('lastValueOf', () => {
+  let httpTesting: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([apiErrorInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    });
+    httpTesting = TestBed.inject(HttpTestingController);
+  });
+
+  const settle = () => TestBed.inject(ApplicationRef).whenStable();
+
+  it('keeps the value while a reload fails and drops it for another key', async () => {
+    const code = signal('39075');
+    const { zone, last } = TestBed.runInInjectionContext(() => {
+      const resource = apiResource<string>(() => ({ url: `/api/zones/${code()}` }));
+      return { zone: resource, last: lastValueOf(resource, code) };
+    });
+    TestBed.tick();
+    httpTesting.expectOne('/api/zones/39075').flush('Santander');
+    await settle();
+    expect(last()).toBe('Santander');
+
+    zone.reload();
+    TestBed.tick();
+    httpTesting
+      .expectOne('/api/zones/39075')
+      .flush(null, { status: 503, statusText: 'Unavailable' });
+    await settle();
+    expect(zone.status()).toBe('error');
+    expect(last()).toBe('Santander');
+
+    code.set('39014');
+    TestBed.tick();
+    expect(last()).toBeUndefined();
+    httpTesting.expectOne('/api/zones/39014').flush('Cabuérniga');
+    await settle();
+    expect(last()).toBe('Cabuérniga');
   });
 });
 

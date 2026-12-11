@@ -1,0 +1,45 @@
+:host {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.plate {
+  flex: none;
+  padding: 0.25rem 0.75rem;
+  border: 2px solid var(--em-ink);
+  border-radius: 6px;
+  font-family: var(--em-font-heading);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--em-ink);
+  background-color: #ffffff;
+
+  // Ink on ochre and amber (over 5.5:1); white on orange and red, where ink
+  // falls below 4:1. The text is large, so 3:1 would already be enough.
+  &[data-tone='ochre'] {
+    background-color: var(--em-severity-ochre);
+  }
+
+  &[data-tone='amber'] {
+    background-color: var(--em-severity-amber);
+  }
+
+  &[data-tone='orange'] {
+    border-color: var(--em-severity-orange);
+    background-color: var(--em-severity-orange);
+    color: #ffffff;
+  }
+
+  &[data-tone='red'] {
+    border-color: var(--em-severity-red);
+    background-color: var(--em-severity-red);
+    color: #ffffff;
+  }
+}
+
+.description {
+  font-weight: 600;
+}

@@ -1,0 +1,158 @@
+:host {
+  display: block;
+}
+
+.rule {
+  margin: 0 0 1rem;
+}
+
+.rule-label {
+  font-weight: 600;
+}
+
+.empty {
+  margin: 0;
+  padding: 1rem;
+  border: 1px dashed #56615d;
+  border-radius: 6px;
+}
+
+.needs,
+.candidates {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.need {
+  padding: 1rem;
+  border: 1px solid var(--em-line);
+  border-radius: 8px;
+  background-color: #ffffff;
+
+  & + & {
+    margin-top: 1rem;
+  }
+}
+
+.need-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+
+  h3 {
+    flex: 1 1 14rem;
+    margin: 0;
+    font-size: 1.375rem;
+  }
+}
+
+.count {
+  margin: 0;
+  font-weight: 600;
+}
+
+.covered-badge {
+  margin-left: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background-color: var(--em-pine);
+  color: #ffffff;
+  font-size: 0.875rem;
+}
+
+.segments {
+  display: flex;
+  flex-basis: 100%;
+  gap: 4px;
+  margin-top: 0.5rem;
+}
+
+// Empty segments keep an outline over 3:1, so the bar reads without colour.
+.segment {
+  flex: 1;
+  max-width: 3rem;
+  height: 0.625rem;
+  border: 1px solid #56615d;
+  border-radius: 2px;
+
+  &.filled {
+    border-color: var(--em-pine);
+    background-color: var(--em-pine);
+  }
+}
+
+.shortfall {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--em-severity-red);
+  background-color: #fbeaea;
+  font-weight: 600;
+}
+
+.failure {
+  margin: 0.5rem 0 0;
+  color: var(--mat-sys-error);
+  font-weight: 600;
+}
+
+.candidates {
+  margin-top: 0.75rem;
+}
+
+.candidate {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--em-line);
+}
+
+.eta {
+  display: flex;
+  flex-direction: column;
+}
+
+.eta-value,
+.eta-aerial {
+  font-family: var(--em-font-heading);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.eta-caption {
+  font-size: 0.875rem;
+  color: #56615d;
+}
+
+.info p {
+  margin: 0;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.code {
+  font-family: ui-monospace, monospace;
+  font-weight: 400;
+}
+
+.meta,
+.route {
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 560px) {
+  .candidate {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .eta {
+    grid-column: 1 / -1;
+  }
+}

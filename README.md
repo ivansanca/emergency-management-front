@@ -6,8 +6,8 @@ avisos. Solo habla con la API REST del núcleo
 ([emergency-management](https://github.com/ivansanca/emergency-management-back)),
 nunca directamente con Kafka ni con Neo4j.
 
-Por ahora tiene la barra superior, las rutas con una página provisional en
-cada una y la capa de datos que usarán las pantallas.
+Por ahora tiene la barra superior, la capa de datos y la pantalla de detalle
+de un incidente; el resto de las rutas muestran una página provisional.
 
 ## Tecnologías
 
@@ -72,21 +72,56 @@ Si el núcleo no está arrancado, el proxy responde 502.
 Cada área (`situation`, `incidents`, `resources`) se carga de forma perezosa,
 en su propio fichero JavaScript.
 
+### Detalle de un incidente
+
+En [`features/incidents/incident-detail`](src/app/features/incidents/incident-detail):
+
+- **Cabecera** (`IncidentHeader`): placa de gravedad, «tipo en municipio»,
+  estado, origen, detecciones, horas e identificador, y las acciones «Cambiar
+  gravedad» (`SeverityDialog`, con los niveles del tipo) y «Cerrar incidente»
+  (`CloseIncidentDialog`). Con el incidente cerrado no hay acciones.
+- **Recomendación** (`RecommendationPanel`): la regla aplicada y una tarjeta
+  por necesidad, con su nombre montado desde el catálogo («Autobomba forestal
+  o rural»), los asignados sobre los pedidos, los recursos propuestos por
+  tiempo de llegada y su ruta desde el parque, y «Asignar». Si faltan más
+  recursos de los que se proponen, lo dice.
+- **Columna lateral** (`IncidentSidebar`): los recursos asignados ahora, con su
+  parque, y el historial de detecciones, asignaciones y liberaciones.
+
+La pantalla vuelve a pedir el detalle, la recomendación y los recursos
+asignados cada 30 s y después de cada acción. Si una recarga falla, sigue
+mostrando lo último que llegó (`lastValueOf`); el aviso global ya dice que el
+núcleo no responde. Con el incidente cerrado no pide la recomendación ni los
+recursos asignados.
+
+La ruta del núcleo empieza en el incidente; la pantalla la da la vuelta para
+leerla desde el parque. El parque de los recursos asignados no viene en el
+detalle: sale de `GET /api/resources?available=false`.
+
 ## Estructura
 
-| Carpeta                   | Contenido                                                                                          |
-| ------------------------- | -------------------------------------------------------------------------------------------------- |
-| `src/app/core`            | Servicios de toda la aplicación: título de la página y reloj                                       |
-| `src/app/core/api`        | Cliente de la API: servicios por área, interceptor de errores y tipos generados (`generated`)      |
-| `src/app/core/catalog`    | Nombres en español de los códigos: catálogo del núcleo y textos de estados y orígenes              |
-| `src/app/layout`          | Barra superior, aviso «El núcleo no está disponible» y página «No encontrado»                      |
-| `src/app/shared`          | Lo reutilizable entre áreas: formatos de horas, tiempos, distancias y duraciones (`shared/format`) |
-| `src/app/features/<área>` | Pantallas de cada área, con sus rutas                                                              |
-| `src/styles`              | Paletas del tema de Material 3                                                                     |
+| Carpeta                   | Contenido                                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------- |
+| `src/app/core`            | Servicios de toda la aplicación: título de la página y reloj                                    |
+| `src/app/core/api`        | Cliente de la API: servicios por área, interceptor de errores y tipos generados (`generated`)   |
+| `src/app/core/catalog`    | Nombres en español de los códigos: catálogo del núcleo y textos de estados y orígenes           |
+| `src/app/layout`          | Barra superior, aviso «El núcleo no está disponible» y página «No encontrado»                   |
+| `src/app/shared`          | Lo reutilizable entre áreas: formatos (`shared/format`) y placa de gravedad (`shared/severity`) |
+| `src/app/features/<área>` | Pantallas de cada área, con sus rutas                                                           |
+| `src/styles`              | Paletas del tema de Material 3                                                                  |
 
 Los colores de la marca y la rampa de gravedad están como variables CSS en
 [`src/styles.scss`](src/styles.scss) (`--em-ink`, `--em-pine`,
 `--em-severity-ochre`…).
+
+### Placa de gravedad
+
+`SeverityPlate` (`shared/severity`) muestra la escala y el número («IGP 2»)
+sobre el color de la rampa y, al lado, la descripción del nivel: el color nunca
+va solo. El color depende de la posición del nivel dentro de los niveles de su
+tipo en el catálogo, no del número: IGP 0–3 e incendio de estructura 1–4 van
+los dos de ocre a rojo. Sobre naranja y rojo el texto es blanco y sobre ocre y
+ámbar, tinta, para el contraste AA.
 
 ## Scripts
 
@@ -181,7 +216,8 @@ arrancado. «Reintentar» vuelve a pedir las lecturas que fallaron.
 `Catalog` carga una sola vez `GET /api/incident-types` y
 `GET /api/resource-types` y da el nombre de un tipo de incidente, el de su
 escala, el texto de un nivel («IGP 2» con su descripción) y el nombre de un
-tipo de recurso. Un código que no está en el catálogo se muestra como «Tipo
+tipo de recurso, los niveles de un tipo con el nombre de su regla y si un tipo
+de recurso es aéreo. Un código que no está en el catálogo se muestra como «Tipo
 desconocido» y se avisa en la consola del navegador. Los textos de los estados
 y de los orígenes de un incidente, que no están en el catálogo, están en
 [`fixed-labels.ts`](src/app/core/catalog/fixed-labels.ts).
@@ -204,6 +240,12 @@ Ejecuta los tests con Vitest en Node (jsdom), sin abrir un navegador. El
 informe de cobertura queda en `coverage/emergency-management-front`:
 `lcov.info` para SonarQube Cloud y `lcov-report/index.html` para verlo en el
 navegador. Falla si la cobertura baja del 80 %.
+
+Los datos de ejemplo de los tests están en carpetas `testing/` (por ejemplo,
+[`incident-detail/testing`](src/app/features/incidents/incident-detail/testing)),
+fuera de la compilación, la cobertura y SonarQube Cloud. Las pruebas de una
+pantalla simulan el núcleo con `HttpTestingController` y abren los diálogos
+reales de Material.
 
 ## Integración continua
 

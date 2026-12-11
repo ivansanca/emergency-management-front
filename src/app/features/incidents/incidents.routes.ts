@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { IncidentDetailPage } from './incident-detail-page';
+import { IncidentDetailPage } from './incident-detail/incident-detail-page';
 import { IncidentListPage } from './incident-list-page';
 import { NewIncidentPage } from './new-incident-page';
 

@@ -1,6 +1,8 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
-import { provideRouter, Router, TitleStrategy } from '@angular/router';
+import { provideRouter, Router, TitleStrategy, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from './app.routes';
 import { PageTitleStrategy } from './core/page-title-strategy';
@@ -14,7 +16,12 @@ describe('App routes', () => {
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes), { provide: TitleStrategy, useClass: PageTitleStrategy }],
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: TitleStrategy, useClass: PageTitleStrategy },
+      ],
     });
     harness = await RouterTestingHarness.create();
   });
@@ -30,7 +37,6 @@ describe('App routes', () => {
     ['/situacion', 'Situación'],
     ['/incidentes', 'Incidentes'],
     ['/incidentes/nuevo', 'Nuevo aviso'],
-    ['/incidentes/42', 'Detalle del incidente'],
     ['/recursos', 'Recursos'],
   ])('shows the provisional page at %s', async (url, title) => {
     await harness.navigateByUrl(url);
@@ -39,6 +45,15 @@ describe('App routes', () => {
     expect(heading()).toBe(title);
     expect(harness.routeNativeElement?.textContent).toContain('Pendiente');
     expect(documentTitle()).toBe(`${title} · Emergencias Cantabria`);
+  });
+
+  it('opens the detail of the incident in the address', async () => {
+    await harness.navigateByUrl('/incidentes/42');
+
+    expect(currentUrl()).toBe('/incidentes/42');
+    expect(documentTitle()).toBe('Detalle del incidente · Emergencias Cantabria');
+    const httpTesting = TestBed.inject(HttpTestingController);
+    expect(httpTesting.match('/api/incidents/42')).toHaveLength(1);
   });
 
   it.each(['/no-existe', '/incidentes/42/otra'])(

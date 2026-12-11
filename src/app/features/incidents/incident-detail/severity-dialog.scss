@@ -1,0 +1,62 @@
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  margin-bottom: 0.75rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.level {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem;
+  border: 1px solid var(--em-line);
+  border-radius: 6px;
+  cursor: pointer;
+
+  & + & {
+    margin-top: 0.5rem;
+  }
+
+  &:has(input:checked) {
+    border-color: var(--em-pine);
+    box-shadow: inset 0 0 0 1px var(--em-pine);
+  }
+
+  input {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0.15rem 0 0;
+    accent-color: var(--em-pine);
+  }
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.name {
+  font-family: var(--em-font-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.current {
+  font-family: var(--em-font-text);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.error {
+  margin: 1rem 0 0;
+  color: var(--mat-sys-error);
+  font-weight: 600;
+}

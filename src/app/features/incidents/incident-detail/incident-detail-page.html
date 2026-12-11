@@ -1,0 +1,52 @@
+@if (notFound()) {
+  <section class="state">
+    <h1>Incidente no encontrado</h1>
+    <p>No hay ningún incidente con el identificador {{ id() }}.</p>
+    <p><a routerLink="/situacion">Ir a Situación</a></p>
+  </section>
+} @else if (view(); as view) {
+  <em-incident-header
+    [incident]="view.incident"
+    (changeSeverity)="openSeverityDialog(view.incident)"
+    (closeIncident)="openCloseDialog(view.incident)"
+  />
+
+  <p class="notice" role="status">{{ notice() }}</p>
+
+  <div class="columns">
+    <section class="recommendation" aria-labelledby="recommendation-title">
+      <h2 id="recommendation-title">Recomendación</h2>
+      @if (closed()) {
+        <p class="quiet">El incidente está cerrado: ya no se recomiendan recursos.</p>
+      } @else if (recommendation(); as recommendation) {
+        <em-recommendation-panel
+          [incidentId]="id()"
+          [decision]="recommendation"
+          [incidentZone]="view.incident.zoneName"
+          (changed)="refresh()"
+        />
+      } @else if (recommendationLoading()) {
+        <p class="quiet">Calculando la recomendación…</p>
+      } @else {
+        <p class="quiet">No se ha podido obtener la recomendación.</p>
+      }
+    </section>
+
+    <em-incident-sidebar
+      class="sidebar"
+      [detail]="view.detail"
+      [assignedResources]="assignedResources()"
+    />
+  </div>
+} @else if (loading()) {
+  <section class="state">
+    <h1>Detalle del incidente</h1>
+    <p role="status">Cargando el incidente…</p>
+    <mat-progress-bar mode="indeterminate" aria-label="Cargando el incidente" />
+  </section>
+} @else {
+  <section class="state">
+    <h1>Detalle del incidente</h1>
+    <p>No se ha podido cargar el incidente.</p>
+  </section>
+}

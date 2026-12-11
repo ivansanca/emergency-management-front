@@ -1,0 +1,69 @@
+<header class="header">
+  <div class="heading">
+    <h1>{{ title() }}</h1>
+    @if (incident().description) {
+      <p class="description">{{ incident().description }}</p>
+    }
+  </div>
+
+  <em-severity-plate
+    class="severity"
+    [type]="incident().type"
+    [severity]="incident().severity ?? 0"
+  />
+
+  @if (!closed()) {
+    <div class="actions">
+      <button matButton="outlined" type="button" (click)="changeSeverity.emit()">
+        Cambiar gravedad
+      </button>
+      <button matButton="outlined" type="button" (click)="closeIncident.emit()">
+        Cerrar incidente
+      </button>
+    </div>
+  }
+
+  <dl class="facts">
+    <div>
+      <dt>Estado</dt>
+      <dd [class.closed]="closed()">{{ status() }}</dd>
+    </div>
+    <div>
+      <dt>Origen</dt>
+      <dd>{{ source() }}</dd>
+    </div>
+    <div>
+      <dt>Detecciones</dt>
+      <dd class="number">{{ incident().detectionCount ?? 0 }}</dd>
+    </div>
+    <div>
+      <dt>Ocurrió</dt>
+      <dd>{{ incident().occurredAt | madridDateTime }}</dd>
+    </div>
+    <div>
+      <dt>Registrado</dt>
+      <dd>{{ incident().receivedAt | madridDateTime }}</dd>
+    </div>
+    @if (incident().lastDetectedAt) {
+      <div>
+        <dt>Última detección</dt>
+        <dd>
+          {{ incident().lastDetectedAt | madridDateTime }}
+          <span class="relative"
+            >({{ incident().lastDetectedAt | relativeTime: clock.now() }})</span
+          >
+        </dd>
+      </div>
+    }
+    @if (closed() && incident().closedAt) {
+      <div>
+        <dt>Cerrado</dt>
+        <dd>{{ incident().closedAt | madridDateTime }}</dd>
+      </div>
+    }
+    <div>
+      <dt>Identificador</dt>
+      <dd class="id">{{ incident().id }}</dd>
+    </div>
+  </dl>
+</header>
