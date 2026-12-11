@@ -80,6 +80,13 @@ describe('APIs of recommendations, resources, zones and catalogs', () => {
       httpTesting.expectOne('/api/resources?zoneCode=39087&available=true').flush([]);
     });
 
+    it('does not ask while there is no filter', () => {
+      TestBed.runInInjectionContext(() => TestBed.inject(ResourcesApi).list(() => undefined));
+      TestBed.tick();
+
+      httpTesting.expectNone(() => true);
+    });
+
     it('creates a resource', async () => {
       const resource: ResourceRequest = {
         id: 'ENGINE-9',

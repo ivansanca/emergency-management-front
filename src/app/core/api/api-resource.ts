@@ -1,5 +1,5 @@
 import { httpResource, HttpResourceRef, HttpResourceRequest } from '@angular/common/http';
-import { DestroyRef, inject } from '@angular/core';
+import { DestroyRef, inject, linkedSignal, Resource, Signal } from '@angular/core';
 import { CoreAvailability } from './core-availability';
 
 /**
@@ -15,6 +15,24 @@ export function apiResource<T>(
   const forget = inject(CoreAvailability).track(resource);
   inject(DestroyRef).onDestroy(forget);
   return resource;
+}
+
+/**
+ * The last value a resource got for the same key. A reload keeps the data on
+ * screen while it is under way and also when it fails, because value() throws
+ * once a resource is in error; the unavailable core notice already says that
+ * the data may be old. A new key, such as another incident, starts empty.
+ */
+export function lastValueOf<T>(
+  resource: Resource<T | undefined>,
+  key: () => unknown,
+): Signal<T | undefined> {
+  return linkedSignal<{ key: unknown; value: T | undefined }, T | undefined>({
+    source: () => ({ key: key(), value: resource.hasValue() ? resource.value() : undefined }),
+    computation: (current, previous) =>
+      current.value ??
+      (previous && previous.source.key === current.key ? previous.value : undefined),
+  });
 }
 
 type QueryValue = string | number | boolean | null | undefined;

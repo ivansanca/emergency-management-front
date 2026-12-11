@@ -80,7 +80,8 @@
               "src/main.ts",
               "src/app/app.config.ts",
               "src/environments/**",
-              "src/app/core/api/generated/**"
+              "src/app/core/api/generated/**",
+              "src/app/**/testing/**"
             ],
             "coverageThresholds": {
               "statements": 80,

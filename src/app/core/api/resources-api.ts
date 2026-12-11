@@ -18,11 +18,14 @@ const RESOURCES = '/api/resources';
 export class ResourcesApi {
   private readonly http = inject(HttpClient);
 
-  list(filter: () => ResourceFilter = () => ({})): HttpResourceRef<ResourceSummary[] | undefined> {
-    return apiResource<ResourceSummary[]>(() => ({
-      url: RESOURCES,
-      params: queryParams(filter()),
-    }));
+  /** Resources that match the filter; no request while the filter is undefined. */
+  list(
+    filter: () => ResourceFilter | undefined = () => ({}),
+  ): HttpResourceRef<ResourceSummary[] | undefined> {
+    return apiResource<ResourceSummary[]>(() => {
+      const current = filter();
+      return current ? { url: RESOURCES, params: queryParams(current) } : undefined;
+    });
   }
 
   create(resource: ResourceRequest): Observable<ResourceResponse> {
