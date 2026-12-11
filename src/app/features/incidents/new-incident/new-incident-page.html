@@ -1,0 +1,216 @@
+<header class="page-header">
+  <h1>Nuevo aviso</h1>
+  <p class="lead">
+    Se registra como un incidente nuevo con su recomendación. Si hay uno abierto del mismo tipo
+    cerca, se te preguntará antes.
+  </p>
+</header>
+
+<form class="report" novalidate (submit)="register($event)">
+  <fieldset class="block" [disabled]="busy()">
+    <legend>Tipo de incendio</legend>
+    <div class="type-options">
+      @for (type of types(); track type.code) {
+        <label class="option type-option">
+          <input
+            type="radio"
+            value="{{ type.code }}"
+            [formField]="reportForm.type"
+            [attr.aria-invalid]="errorOf(reportForm.type) ? true : null"
+            [attr.aria-describedby]="errorOf(reportForm.type) ? 'type-error' : null"
+            (change)="typeChanged()"
+          />
+          <span class="option-text">
+            <span class="option-name">{{ type.name }}</span>
+            <span class="option-detail">Escala: {{ type.scale }}</span>
+          </span>
+        </label>
+      }
+    </div>
+    @if (errorOf(reportForm.type); as error) {
+      <p id="type-error" class="field-error">{{ error }}</p>
+    }
+  </fieldset>
+
+  <fieldset class="block" [disabled]="busy()">
+    <legend>Gravedad</legend>
+    @if (levels().length === 0) {
+      <p class="hint">Elige primero el tipo de incendio.</p>
+    } @else {
+      <div class="levels">
+        @for (level of levels(); track level.severity) {
+          <label class="option level">
+            <input
+              type="radio"
+              value="{{ level.severity }}"
+              [formField]="reportForm.severity"
+              [attr.aria-invalid]="errorOf(reportForm.severity) ? true : null"
+              [attr.aria-describedby]="errorOf(reportForm.severity) ? 'severity-error' : null"
+            />
+            <span class="option-text">
+              <span class="option-name">{{ scale() }} {{ level.severity }}</span>
+              <span class="option-detail">{{ level.description }}</span>
+            </span>
+          </label>
+        }
+      </div>
+    }
+    @if (errorOf(reportForm.severity); as error) {
+      <p id="severity-error" class="field-error">{{ error }}</p>
+    }
+  </fieldset>
+
+  <fieldset class="block" [disabled]="busy()">
+    <legend>Ubicación</legend>
+    <div class="location-modes">
+      <label class="mode">
+        <input type="radio" value="zone" [formField]="reportForm.location" />
+        Municipio
+      </label>
+      <label class="mode">
+        <input type="radio" value="coordinates" [formField]="reportForm.location" />
+        Coordenadas
+      </label>
+    </div>
+
+    @if (model().location === 'zone') {
+      <div class="field">
+        <label for="report-zone">Municipio</label>
+        <input
+          id="report-zone"
+          type="text"
+          autocomplete="off"
+          [formField]="reportForm.zoneName"
+          [matAutocomplete]="zoneOptions"
+          [attr.aria-invalid]="errorOf(reportForm.zoneName) ? true : null"
+          [attr.aria-describedby]="
+            errorOf(reportForm.zoneName) ? 'zone-hint zone-error' : 'zone-hint'
+          "
+        />
+        <mat-autocomplete #zoneOptions="matAutocomplete">
+          @for (zone of zoneSuggestions(); track zone.ineCode) {
+            <mat-option [value]="zone.name">{{ zone.name }}</mat-option>
+          }
+        </mat-autocomplete>
+        <p id="zone-hint" class="hint">Escribe parte del nombre y elígelo de la lista.</p>
+        @if (errorOf(reportForm.zoneName); as error) {
+          <p id="zone-error" class="field-error">{{ error }}</p>
+        }
+      </div>
+    } @else {
+      <p id="coordinates-hint" class="hint coordinates-hint">
+        En grados decimales. Cantabria va de 42,65 a 43,6 de latitud y de -4,95 a -3,05 de longitud.
+      </p>
+      <div class="coordinates">
+        <div class="field">
+          <label for="report-latitude">Latitud</label>
+          <input
+            id="report-latitude"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            [formField]="reportForm.latitude"
+            [attr.aria-invalid]="errorOf(reportForm.latitude) ? true : null"
+            [attr.aria-describedby]="
+              errorOf(reportForm.latitude) ? 'coordinates-hint latitude-error' : 'coordinates-hint'
+            "
+          />
+          @if (errorOf(reportForm.latitude); as error) {
+            <p id="latitude-error" class="field-error">{{ error }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="report-longitude">Longitud</label>
+          <input
+            id="report-longitude"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            [formField]="reportForm.longitude"
+            [attr.aria-invalid]="errorOf(reportForm.longitude) ? true : null"
+            [attr.aria-describedby]="
+              errorOf(reportForm.longitude)
+                ? 'coordinates-hint longitude-error'
+                : 'coordinates-hint'
+            "
+          />
+          @if (errorOf(reportForm.longitude); as error) {
+            <p id="longitude-error" class="field-error">{{ error }}</p>
+          }
+        </div>
+      </div>
+    }
+  </fieldset>
+
+  <fieldset class="block" [disabled]="busy()">
+    <legend>Detalles</legend>
+    <div class="field">
+      <label for="report-description">Descripción <span class="optional">(opcional)</span></label>
+      <textarea id="report-description" rows="3" [formField]="reportForm.description"></textarea>
+    </div>
+    <div class="field time">
+      <label for="report-occurred-at"
+        >Hora de ocurrencia <span class="optional">(opcional)</span></label
+      >
+      <input
+        id="report-occurred-at"
+        type="datetime-local"
+        [formField]="reportForm.occurredAt"
+        [attr.aria-invalid]="errorOf(reportForm.occurredAt) ? true : null"
+        [attr.aria-describedby]="
+          errorOf(reportForm.occurredAt) ? 'occurred-at-hint occurred-at-error' : 'occurred-at-hint'
+        "
+      />
+      <p id="occurred-at-hint" class="hint">
+        Hora de Madrid. Si la dejas vacía, se toma la hora a la que llega el aviso.
+      </p>
+      @if (errorOf(reportForm.occurredAt); as error) {
+        <p id="occurred-at-error" class="field-error">{{ error }}</p>
+      }
+    </div>
+  </fieldset>
+
+  <div class="status" role="status">
+    @switch (phase()) {
+      @case ('sending') {
+        <p>Enviando el aviso…</p>
+      }
+      @case ('registering') {
+        <p>Registrando el aviso…</p>
+        <mat-progress-bar mode="indeterminate" aria-label="Registrando el aviso" />
+      }
+      @case ('sent') {
+        <p class="sent">
+          El aviso está enviado y se registrará en breve.
+          <a [routerLink]="['/incidentes', reportId]">Ver el aviso</a>
+        </p>
+      }
+    }
+  </div>
+
+  @if (formError(); as error) {
+    <p class="form-error" role="alert">{{ error }}</p>
+  }
+
+  <div class="actions">
+    <button matButton="filled" type="submit" [disabled]="phase() !== 'editing'">
+      @switch (phase()) {
+        @case ('sending') {
+          Enviando…
+        }
+        @case ('registering') {
+          Registrando…
+        }
+        @case ('sent') {
+          Aviso enviado
+        }
+        @default {
+          Registrar aviso
+        }
+      }
+    </button>
+    <button matButton="outlined" type="button" [disabled]="busy()" (click)="cancel()">
+      Cancelar
+    </button>
+  </div>
+</form>

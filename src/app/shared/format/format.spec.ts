@@ -1,9 +1,11 @@
 import {
   formatDateTime,
+  formatDistance,
   formatKilometers,
   formatMinutes,
   formatRelativeTime,
   formatTime,
+  madridInstant,
 } from './format';
 
 /** The number and its unit go together, with a no-break space. */
@@ -92,6 +94,37 @@ describe('format', () => {
       expect(formatKilometers(null)).toBe('');
       expect(formatMinutes(undefined)).toBe('');
       expect(formatMinutes(Number.NaN)).toBe('');
+    });
+
+    it('gives metres below one kilometre and kilometres from there', () => {
+      expect(formatDistance(850)).toBe(`850${NBSP}m`);
+      expect(formatDistance(999.4)).toBe(`999${NBSP}m`);
+      expect(formatDistance(999.6)).toBe(`1${NBSP}km`);
+      expect(formatDistance(1240)).toBe(`1,2${NBSP}km`);
+      expect(formatDistance(0)).toBe(`0${NBSP}m`);
+      expect(formatDistance(undefined)).toBe('');
+    });
+  });
+
+  describe('madridInstant', () => {
+    it('reads the time on a clock in Madrid, in winter and in summer', () => {
+      expect(madridInstant('2026-11-27T14:05')?.toISOString()).toBe('2026-11-27T13:05:00.000Z');
+      expect(madridInstant('2026-07-15T14:05')?.toISOString()).toBe('2026-07-15T12:05:00.000Z');
+      expect(madridInstant('2026-07-15T14:05:30')?.toISOString()).toBe('2026-07-15T12:05:30.000Z');
+    });
+
+    it('gets the days the clock changes right', () => {
+      // Summer time starts on 29 March 2026 at 02:00, which becomes 03:00.
+      expect(madridInstant('2026-03-29T01:30')?.toISOString()).toBe('2026-03-29T00:30:00.000Z');
+      expect(madridInstant('2026-03-29T03:30')?.toISOString()).toBe('2026-03-29T01:30:00.000Z');
+      // It ends on 25 October 2026 at 03:00, which becomes 02:00 again.
+      expect(madridInstant('2026-10-25T01:30')?.toISOString()).toBe('2026-10-24T23:30:00.000Z');
+      expect(madridInstant('2026-10-25T04:00')?.toISOString()).toBe('2026-10-25T03:00:00.000Z');
+    });
+
+    it('gives nothing for an empty or malformed value', () => {
+      expect(madridInstant('')).toBeUndefined();
+      expect(madridInstant('27/11/2026 14:05')).toBeUndefined();
     });
   });
 });

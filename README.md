@@ -6,8 +6,9 @@ avisos. Solo habla con la API REST del núcleo
 ([emergency-management](https://github.com/ivansanca/emergency-management-back)),
 nunca directamente con Kafka ni con Neo4j.
 
-Por ahora tiene la barra superior, la capa de datos y la pantalla de detalle
-de un incidente; el resto de las rutas muestran una página provisional.
+Por ahora tiene la barra superior, la capa de datos, el alta de avisos y la
+pantalla de detalle de un incidente; el resto de las rutas muestran una página
+provisional.
 
 ## Tecnologías
 
@@ -97,6 +98,42 @@ recursos asignados.
 La ruta del núcleo empieza en el incidente; la pantalla la da la vuelta para
 leerla desde el parque. El parque de los recursos asignados no viene en el
 detalle: sale de `GET /api/resources?available=false`.
+
+### Alta de un aviso
+
+En [`features/incidents/new-incident`](src/app/features/incidents/new-incident),
+con Signal Forms. Las reglas del formulario y el paso a las peticiones del
+núcleo están en `report-form.ts`, aparte del componente:
+
+- **Tipo y gravedad:** los tipos del catálogo, con su escala, y los niveles del
+  tipo elegido con su descripción. Al cambiar de tipo, la gravedad se vacía.
+- **Ubicación:** un municipio de `GET /api/zones` (se busca por nombre, sin
+  tener en cuenta mayúsculas ni tildes) o unas coordenadas, que se pueden
+  escribir con coma decimal. Las coordenadas tienen que caer en el mismo
+  rectángulo que comprueba el núcleo (latitud 42,65–43,6 y longitud
+  −4,95 a −3,05, límites incluidos). El rectángulo no está en el grafo ni en
+  la API: si cambia en `IncidentEventValidator`, hay que cambiarlo en
+  `CANTABRIA_BOUNDS`.
+- **Detalles:** descripción y hora de ocurrencia, opcionales. La hora se lee en
+  hora de Madrid sea cual sea la zona del ordenador (`madridInstant`) y no
+  puede ser posterior a ahora.
+
+Al enviar:
+
+- El id del aviso se crea una vez por formulario y va en todos los intentos, en
+  la confirmación y como id de la detección, así que un reintento nunca
+  duplica el incidente.
+- Con un 202, la pantalla espera a que el núcleo lo registre y abre su
+  detalle. Si tarda más de unos diez segundos, dice que el aviso está enviado
+  y enlaza a su detalle.
+- Un 400 se muestra junto al formulario y, si se sabe a qué campo se refiere
+  (el núcleo solo manda el texto), también junto al campo.
+- Con el núcleo caído, el aviso global lo dice y el formulario conserva lo
+  escrito.
+- Con un 409 por un incidente cercano (`NearbyIncidentDialog`), el operador
+  elige: añadir su aviso a ese incidente como una detección más, registrarlo
+  aparte (`confirmNew=true`, mismo id) o volver al formulario. El núcleo solo
+  busca incidentes cercanos para los avisos con coordenadas.
 
 ## Estructura
 
@@ -227,8 +264,11 @@ y de los orígenes de un incidente, que no están en el catálogo, están en
 Funciones en `src/app/shared/format/format.ts` y sus pipes: horas en
 Europe/Madrid (`madridTime`: «14:05»; `madridDateTime`: «vie 27 nov, 14:53»),
 tiempo relativo (`relativeTime`: «hace 5 min», con `Clock.now()` para que se
-actualice), kilómetros (`kilometers`: «24,5 km») y minutos (`minutes`:
-«28,5 min»), con espacio de no separación entre el número y la unidad.
+actualice), kilómetros (`kilometers`: «24,5 km»), minutos (`minutes`:
+«28,5 min») y distancias (`formatDistance`: «850 m» por debajo de 1 km y
+«1,2 km» desde ahí), con espacio de no separación entre el número y la unidad.
+`madridInstant` hace lo contrario: de una fecha y hora de Madrid, como la da un
+campo `datetime-local`, al instante que se envía al núcleo.
 
 ## Tests
 

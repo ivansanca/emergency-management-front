@@ -1,0 +1,73 @@
+<h2 mat-dialog-title>{{ title() }}</h2>
+
+<mat-dialog-content>
+  <section class="nearby" aria-label="Incidente abierto">
+    <em-severity-plate [type]="nearby.type" [severity]="nearby.severity ?? 0" />
+
+    <dl class="facts">
+      <div>
+        <dt>Origen</dt>
+        <dd>{{ source }}</dd>
+      </div>
+      <div>
+        <dt>Detecciones</dt>
+        <dd class="number">{{ nearby.detectionCount ?? 0 }}</dd>
+      </div>
+      @if (nearby.lastDetectedAt) {
+        <div>
+          <dt>Última detección</dt>
+          <dd>
+            {{ nearby.lastDetectedAt | relativeTime: clock.now() }}
+            <span class="absolute">({{ nearby.lastDetectedAt | madridDateTime }})</span>
+          </dd>
+        </div>
+      }
+    </dl>
+
+    <a class="view" [routerLink]="['/incidentes', nearby.incidentId]" (click)="viewIncident()">
+      Ver incidente
+    </a>
+  </section>
+
+  <h3 id="nearby-question">¿Tu aviso es este mismo incendio?</h3>
+
+  <ul class="choices" aria-labelledby="nearby-question">
+    <li>
+      <button
+        matButton="filled"
+        type="button"
+        aria-describedby="nearby-same"
+        [disabled]="sending()"
+        (click)="addToIncident()"
+      >
+        {{ sending() ? 'Añadiendo tu aviso…' : 'Es el mismo: añadir mi aviso al incidente' }}
+      </button>
+      <p id="nearby-same" class="explanation">
+        Cuenta como una detección más. No cambia la gravedad ni vuelve a avisar a nadie.
+      </p>
+    </li>
+    <li>
+      <button
+        matButton="outlined"
+        type="button"
+        aria-describedby="nearby-separate"
+        [disabled]="sending()"
+        [mat-dialog-close]="separate"
+      >
+        Es otro incendio: registrarlo aparte
+      </button>
+      <p id="nearby-separate" class="explanation">
+        Se crea un incidente nuevo con su propia recomendación.
+      </p>
+    </li>
+    <li>
+      <button matButton type="button" [disabled]="sending()" mat-dialog-close>
+        Volver al formulario
+      </button>
+    </li>
+  </ul>
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+</mat-dialog-content>

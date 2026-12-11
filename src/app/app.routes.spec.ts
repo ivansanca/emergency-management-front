@@ -36,7 +36,6 @@ describe('App routes', () => {
   it.each([
     ['/situacion', 'Situación'],
     ['/incidentes', 'Incidentes'],
-    ['/incidentes/nuevo', 'Nuevo aviso'],
     ['/recursos', 'Recursos'],
   ])('shows the provisional page at %s', async (url, title) => {
     await harness.navigateByUrl(url);
@@ -45,6 +44,15 @@ describe('App routes', () => {
     expect(heading()).toBe(title);
     expect(harness.routeNativeElement?.textContent).toContain('Pendiente');
     expect(documentTitle()).toBe(`${title} · Emergencias Cantabria`);
+  });
+
+  it('opens the form of a new report', async () => {
+    await harness.navigateByUrl('/incidentes/nuevo');
+
+    expect(currentUrl()).toBe('/incidentes/nuevo');
+    expect(heading()).toBe('Nuevo aviso');
+    expect(documentTitle()).toBe('Nuevo aviso · Emergencias Cantabria');
+    expect(harness.routeNativeElement?.querySelector('form')).not.toBeNull();
   });
 
   it('opens the detail of the incident in the address', async () => {
