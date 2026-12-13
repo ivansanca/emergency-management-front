@@ -1,0 +1,6 @@
+<div #container class="em-map__canvas"></div>
+@if (baseLayerFailed()) {
+  <p class="em-map__notice" role="status">
+    No se ha podido cargar el mapa base. Los incidentes siguen en la lista.
+  </p>
+}

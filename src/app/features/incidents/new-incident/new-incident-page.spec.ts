@@ -22,6 +22,19 @@ class Elsewhere {}
 
 const REPORT_ID = '6f1c2a9e-0d4b-4c3e-9a51-2b7d8e4f1a00';
 const INCIDENTS_URL = '/api/incidents';
+
+/** The nearby incident as the list of open incidents gives it. */
+const NEARBY_INCIDENT_SUMMARY = {
+  id: NEARBY_INCIDENT.incidentId,
+  type: 'FOREST_FIRE',
+  severity: 2,
+  status: 'ACTIVE' as const,
+  source: 'FIRMS' as const,
+  zoneCode: '39014',
+  zoneName: 'Cabuérniga',
+  latitude: 43.2301,
+  longitude: -4.2987,
+};
 const ADD_DETECTION_URL = `/api/incidents/${NEARBY_INCIDENT.incidentId}/detections`;
 
 describe('NewIncidentPage', () => {
@@ -508,6 +521,106 @@ describe('NewIncidentPage', () => {
 
       await until(() => expect(url()).toBe('/incidentes/INC-7'));
       await until(() => expect(dialog()).toBeNull());
+    });
+  });
+
+  describe('choosing the point on the map', () => {
+    const OPEN_INCIDENTS_URL = '/api/incidents?status=ACTIVE&page=0&size=100';
+    const canvas = () => dialog()!.querySelector<HTMLElement>('.em-map__canvas')!;
+    const chosen = () => text(dialog()!.querySelector('.status')!);
+
+    beforeEach(() => {
+      // jsdom does not lay out: the map takes the size of a screen.
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    });
+
+    /** Opens the map from the form, with the open incidents on it. */
+    async function openMap() {
+      button('Elegir en el mapa')!.click();
+      // Not whenStable: the dialog waits for its incidents.
+      TestBed.tick();
+      httpTesting
+        .expectOne(OPEN_INCIDENTS_URL)
+        .flush({ items: [{ ...NEARBY_INCIDENT_SUMMARY }], page: 0, totalPages: 1 });
+      httpTesting.expectOne('/api/zones').flush(ZONES);
+      await settle();
+      return dialog()!;
+    }
+
+    function clickMap(clientX: number, clientY: number) {
+      canvas().dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY }));
+    }
+
+    it('is offered only with the option of coordinates', async () => {
+      await open();
+      expect(button('Elegir en el mapa')).toBeUndefined();
+
+      await choose('Coordenadas');
+
+      expect(button('Elegir en el mapa')).toBeDefined();
+    });
+
+    it('shows the open incidents and fills the coordinates with the point chosen', async () => {
+      await open();
+      await choose('Coordenadas');
+
+      const opened = await openMap();
+      expect(text(opened.querySelector('h2')!)).toBe('Elegir el punto en el mapa');
+      expect(canvas().getAttribute('aria-label')).toBe('Mapa para elegir el punto del aviso');
+      expect(opened.querySelectorAll('.em-marker')).toHaveLength(1);
+      expect(chosen()).toBe('Todavía no has elegido ningún punto.');
+      expect(button('Usar este punto', opened)!.disabled).toBe(true);
+
+      clickMap(400, 300);
+      await settle();
+
+      expect(chosen()).toMatch(/^Punto elegido: Latitud 43,\d{4}, longitud -[34],\d{4}$/);
+      button('Usar este punto', opened)!.click();
+      await until(() => expect(dialog()).toBeNull());
+
+      expect(input('#report-latitude').value).toMatch(/^43,\d{4}$/);
+      expect(input('#report-longitude').value).toMatch(/^-[34],\d{4}$/);
+      expect(errorOf('latitude')).toBeUndefined();
+    });
+
+    it('does not take a point outside Cantabria', async () => {
+      await open();
+      await choose('Coordenadas');
+      const opened = await openMap();
+
+      // The corner of the map is out at sea, north of the rectangle of the core.
+      clickMap(0, 0);
+      await settle();
+
+      expect(chosen()).toBe('Ese punto está fuera de Cantabria: elige uno dentro.');
+      expect(button('Usar este punto', opened)!.disabled).toBe(true);
+    });
+
+    it('starts on the coordinates of the form and keeps them when cancelled', async () => {
+      await open();
+      await choose('Coordenadas');
+      await write('#report-latitude', '43,2259');
+      await write('#report-longitude', '-4,2911');
+
+      const opened = await openMap();
+
+      expect(chosen()).toBe('Punto elegido: Latitud 43,2259, longitud -4,2911');
+      expect(opened.querySelector('.em-map__point')).not.toBeNull();
+
+      button('Cancelar', opened)!.click();
+      await until(() => expect(dialog()).toBeNull());
+      expect(input('#report-latitude').value).toBe('43,2259');
+    });
+
+    it('starts on the whole region when the coordinates of the form are not valid', async () => {
+      await open();
+      await choose('Coordenadas');
+      await write('#report-latitude', '40,1');
+
+      await openMap();
+
+      expect(chosen()).toBe('Todavía no has elegido ningún punto.');
     });
   });
 

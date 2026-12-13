@@ -1,6 +1,7 @@
 import { applyWhen, required, schema, validate } from '@angular/forms/signals';
 import type { NewDetection, NewIncidentReport } from '../../../core/api/incidents-api';
 import { madridInstant } from '../../../shared/format/format';
+import { CANTABRIA_BOUNDS, GeoPoint, insideCantabria } from '../../../shared/map/cantabria';
 
 export type LocationMode = 'zone' | 'coordinates';
 
@@ -33,18 +34,6 @@ export const EMPTY_REPORT: ReportModel = {
   description: '',
   occurredAt: '',
 };
-
-/**
- * The rectangle the core checks coordinates against (IncidentEventValidator),
- * limits included. It is not in the graph nor in the API, so it is repeated
- * here: if it changes in the core, it has to change here too.
- */
-export const CANTABRIA_BOUNDS = {
-  minLatitude: 42.65,
-  maxLatitude: 43.6,
-  minLongitude: -4.95,
-  maxLongitude: -3.05,
-} as const;
 
 /** A clock running slightly ahead of the computer is not a time in the future. */
 const FUTURE_TOLERANCE_MS = 60_000;
@@ -150,6 +139,22 @@ function coordinateError(text: string, limits: CoordinateLimits) {
     };
   }
   return undefined;
+}
+
+/** A coordinate as the operator writes it: decimal comma and four decimals (about 10 m). */
+export function formatCoordinate(value: number): string {
+  return value.toFixed(4).replace('.', ',');
+}
+
+/** The coordinates of the form, if both are valid and inside Cantabria. */
+export function validCoordinates(model: ReportModel): GeoPoint | undefined {
+  const latitude = parseDecimal(model.latitude);
+  const longitude = parseDecimal(model.longitude);
+  if (latitude === undefined || longitude === undefined) {
+    return undefined;
+  }
+  const point = { latitude, longitude };
+  return insideCantabria(point) ? point : undefined;
 }
 
 /** A number written with a decimal comma or point; undefined if it is not one. */

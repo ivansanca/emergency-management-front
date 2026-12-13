@@ -1,6 +1,6 @@
 import { httpResource, HttpResourceRef, HttpResourceRequest } from '@angular/common/http';
 import { DestroyRef, inject, linkedSignal, Resource, Signal } from '@angular/core';
-import { CoreAvailability } from './core-availability';
+import { CoreAvailability, RetryableRead } from './core-availability';
 
 /**
  * A GET to the core as a resource that follows its request signal, and that
@@ -11,10 +11,17 @@ import { CoreAvailability } from './core-availability';
 export function apiResource<T>(
   request: () => HttpResourceRequest | undefined,
 ): HttpResourceRef<T | undefined> {
-  const resource = httpResource<T>(request);
-  const forget = inject(CoreAvailability).track(resource);
+  return retryable(httpResource<T>(request));
+}
+
+/**
+ * A read that the «Reintentar» button of the unavailable core notice reloads
+ * if it fails, for as long as whoever created it lives. Injection context.
+ */
+export function retryable<R extends RetryableRead>(read: R): R {
+  const forget = inject(CoreAvailability).track(read);
   inject(DestroyRef).onDestroy(forget);
-  return resource;
+  return read;
 }
 
 /**

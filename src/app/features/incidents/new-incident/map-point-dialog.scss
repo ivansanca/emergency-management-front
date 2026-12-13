@@ -1,0 +1,28 @@
+// As in the nearby incident dialog: Material caps the content at 65vh; the
+// page caps the whole dialog to the window instead (maxHeight).
+.mat-mdc-dialog-content {
+  max-height: none;
+}
+
+.help {
+  margin: 0 0 0.75rem;
+}
+
+// What the window leaves after the title, the help, the point and the buttons.
+.map {
+  height: clamp(16rem, calc(100vh - 22rem), 34rem);
+}
+
+.status p {
+  margin: 0.75rem 0 0;
+  font-weight: 600;
+}
+
+.outside {
+  color: var(--mat-sys-error);
+}
+
+.quiet {
+  color: #56615d;
+  font-weight: 400;
+}

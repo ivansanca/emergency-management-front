@@ -1,0 +1,126 @@
+// Leaflet's own styles are global (angular.json): over the size of a component style.
+
+.em-map {
+  position: relative;
+  display: block;
+  min-height: 20rem;
+}
+
+.em-map__canvas {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--em-line);
+  border-radius: 8px;
+  // Without the base map (no internet) the markers stand on a plain background.
+  background-color: #e4e9e6;
+  font: inherit;
+
+  &:focus-visible {
+    outline: 3px solid var(--em-pine);
+    outline-offset: 2px;
+  }
+}
+
+.em-map--picking .em-map__canvas {
+  cursor: crosshair;
+}
+
+.em-map__notice {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  z-index: 1000;
+  max-width: calc(100% - 6rem);
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--em-severity-amber);
+  border-radius: 4px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+// Markers: the number of the level on the colour of its severity, as the
+// severity plate (ink on ochre and amber, white on orange and red).
+.em-marker {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 2px solid var(--em-ink);
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+  color: var(--em-ink);
+  font-family: var(--em-font-heading);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 3px solid var(--em-pine);
+    outline-offset: 3px;
+  }
+}
+
+.em-marker--ochre {
+  background-color: var(--em-severity-ochre);
+}
+
+.em-marker--amber {
+  background-color: var(--em-severity-amber);
+}
+
+.em-marker--orange {
+  background-color: var(--em-severity-orange);
+  color: #ffffff;
+}
+
+.em-marker--red {
+  background-color: var(--em-severity-red);
+  color: #ffffff;
+}
+
+// At the capital of its municipality: the border says the place is not exact.
+.em-marker--approximate {
+  border-style: dashed;
+  border-width: 3px;
+}
+
+.em-marker--highlighted {
+  box-shadow:
+    0 0 0 3px #ffffff,
+    0 0 0 6px var(--em-pine);
+}
+
+.em-map__point {
+  display: grid;
+  place-items: center;
+}
+
+.em-map__point-dot {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 4px solid #ffffff;
+  border-radius: 50%;
+  background-color: var(--em-pine);
+  box-shadow:
+    0 0 0 2px var(--em-ink),
+    0 2px 6px rgb(0 0 0 / 45%);
+}
+
+.em-map .leaflet-popup-content {
+  margin: 0.875rem 1rem;
+  font: inherit;
+  line-height: 1.4;
+}
+
+.em-map .leaflet-container a {
+  color: var(--em-pine);
+}
+
+.em-map .leaflet-control-attribution {
+  font-size: 0.75rem;
+}

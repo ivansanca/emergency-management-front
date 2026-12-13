@@ -1,3 +1,5 @@
+import { Catalog } from '../../core/catalog/catalog';
+
 /** The severity ramp of the console, from least to most severe. */
 export const SEVERITY_TONES = ['ochre', 'amber', 'orange', 'red'] as const;
 
@@ -21,4 +23,16 @@ export function severityTone(
   const rank = sorted.filter((level) => level < severity).length;
   const position = last === 0 ? 0 : Math.min(rank, last) / last;
   return SEVERITY_TONES[Math.round(position * (SEVERITY_TONES.length - 1))];
+}
+
+/** The colour of the severity of an incident within the levels of its type in the catalog. */
+export function incidentTone(
+  catalog: Catalog,
+  type: string | null | undefined,
+  severity: number,
+): SeverityTone | undefined {
+  return severityTone(
+    catalog.levels(type).flatMap((level) => level.severity ?? []),
+    severity,
+  );
 }

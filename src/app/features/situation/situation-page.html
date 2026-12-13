@@ -1,0 +1,164 @@
+<header class="header">
+  <h1>Situación</h1>
+  <dl class="counters">
+    <div class="counter">
+      <dt>Incidentes abiertos</dt>
+      <dd>{{ loaded() ? counts().open : '–' }}</dd>
+    </div>
+    <div class="counter" [class.alert]="counts().withoutResources > 0">
+      <dt>Abiertos sin recursos asignados</dt>
+      <dd>{{ loaded() ? counts().withoutResources : '–' }}</dd>
+    </div>
+    <div class="counter">
+      <dt>Recursos disponibles</dt>
+      <dd>{{ counts().availableResources ?? '–' }}</dd>
+    </div>
+  </dl>
+</header>
+
+<div class="filters" role="group" aria-label="Filtros">
+  <div class="filter">
+    <label for="situation-type">Tipo de incendio</label>
+    <select id="situation-type" [value]="type() ?? ''" (change)="changeFilter('type', $event)">
+      <option value="">Todos</option>
+      @for (option of types(); track option.code) {
+        <option [value]="option.code" [selected]="option.code === type()">{{ option.name }}</option>
+      }
+    </select>
+  </div>
+  <div class="filter">
+    <label for="situation-source">Origen</label>
+    <select
+      id="situation-source"
+      [value]="source() ?? ''"
+      (change)="changeFilter('source', $event)"
+    >
+      <option value="">Todos</option>
+      @for (option of sources; track option.code) {
+        <option [value]="option.code" [selected]="option.code === source()">
+          {{ option.name }}
+        </option>
+      }
+    </select>
+  </div>
+  @if (filtered()) {
+    <button matButton type="button" class="clear" (click)="clearFilters()">Quitar filtros</button>
+  }
+</div>
+
+<div class="layout">
+  <em-incident-map
+    class="map"
+    [markers]="markers()"
+    [highlighted]="highlighted()"
+    [card]="card"
+    (markerSelected)="selectFromMap($event)"
+  />
+
+  <section class="list" aria-labelledby="situation-list-title">
+    <h2 id="situation-list-title">
+      Incidentes abiertos
+      @if (loaded()) {
+        <span class="count">({{ rows().length }})</span>
+      }
+    </h2>
+
+    @if (loaded()) {
+      @if (rows().length > 0) {
+        <ol class="incidents">
+          @for (row of rows(); track row.id) {
+            <li
+              [attr.data-incident]="row.id"
+              [class.highlighted]="row.id === highlighted()"
+              [class.selected]="row.id === selected()"
+            >
+              <a
+                class="row"
+                [routerLink]="['/incidentes', row.id]"
+                (mouseenter)="hovered.set(row.id)"
+                (mouseleave)="hovered.set(undefined)"
+                (focus)="hovered.set(row.id)"
+                (blur)="hovered.set(undefined)"
+              >
+                <span class="title">{{ row.title }}</span>
+                <em-severity-plate
+                  compact
+                  [type]="row.incident.type"
+                  [severity]="row.incident.severity ?? 0"
+                />
+                <span class="facts">
+                  <span>{{ row.source }}</span>
+                  <span>
+                    {{ row.incident.detectionCount ?? 0 }}
+                    {{ row.incident.detectionCount === 1 ? 'detección' : 'detecciones' }}
+                  </span>
+                  @if (row.incident.assignedResources) {
+                    <span>
+                      {{ row.incident.assignedResources }}
+                      {{ row.incident.assignedResources === 1 ? 'recurso' : 'recursos' }}
+                    </span>
+                  } @else {
+                    <span class="no-resources">Sin recursos</span>
+                  }
+                  <span>Última detección: {{ row.detectedAt | relativeTime: clock.now() }}</span>
+                </span>
+                @if (row.approximate) {
+                  <span class="place">Ubicación aproximada: {{ row.incident.zoneName }}</span>
+                } @else if (row.unplaced) {
+                  <span class="place">Sin ubicación en el mapa</span>
+                }
+              </a>
+            </li>
+          }
+        </ol>
+      } @else if (filtered()) {
+        <div class="empty">
+          <p>Ningún incidente coincide con los filtros.</p>
+          <button matButton="outlined" type="button" (click)="clearFilters()">
+            Quitar filtros
+          </button>
+        </div>
+      } @else {
+        <p class="empty">No hay incidentes abiertos.</p>
+      }
+    } @else if (failed()) {
+      <p class="empty">No se han podido cargar los incidentes.</p>
+    } @else {
+      <p role="status">Cargando los incidentes…</p>
+      <mat-progress-bar mode="indeterminate" aria-label="Cargando los incidentes" />
+    }
+  </section>
+</div>
+
+<ng-template #card let-id>
+  @if (rowById(id); as row) {
+    <div class="card">
+      <p class="card-title">{{ row.title }}</p>
+      <em-severity-plate
+        compact
+        [type]="row.incident.type"
+        [severity]="row.incident.severity ?? 0"
+      />
+      <dl class="card-facts">
+        <div>
+          <dt>Detecciones</dt>
+          <dd>{{ row.incident.detectionCount ?? 0 }}</dd>
+        </div>
+        <div>
+          <dt>Recursos asignados</dt>
+          <dd [class.no-resources]="!row.incident.assignedResources">
+            {{ row.incident.assignedResources || 'Sin recursos' }}
+          </dd>
+        </div>
+        <div>
+          <dt>Última detección</dt>
+          <dd>{{ row.detectedAt | relativeTime: clock.now() }}</dd>
+        </div>
+      </dl>
+      @if (row.approximate) {
+        <p class="card-place">Ubicación aproximada: {{ row.incident.zoneName }}</p>
+      }
+      <a class="card-link" [routerLink]="['/incidentes', row.id]">Ver incidente</a>
+    </div>
+  }
+</ng-template>
