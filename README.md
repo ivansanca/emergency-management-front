@@ -6,14 +6,16 @@ avisos. Solo habla con la API REST del núcleo
 ([emergency-management](https://github.com/ivansanca/emergency-management-back)),
 nunca directamente con Kafka ni con Neo4j.
 
-Por ahora tiene la barra superior, la capa de datos, el alta de avisos y la
-pantalla de detalle de un incidente; el resto de las rutas muestran una página
+Por ahora tiene la barra superior, la capa de datos, la pantalla de Situación
+(mapa y lista de incidentes abiertos), el alta de avisos y el detalle de un
+incidente; la lista de incidentes y los recursos muestran una página
 provisional.
 
 ## Tecnologías
 
 - Angular 22: componentes standalone, signals y sin zone.js
 - Angular Material con un tema propio de Material 3
+- Leaflet 1.9 con el mapa base del IGN
 - Vitest para los tests, ESLint (angular-eslint) y Prettier
 
 ## Requisitos
@@ -73,6 +75,57 @@ Si el núcleo no está arrancado, el proxy responde 502.
 Cada área (`situation`, `incidents`, `resources`) se carga de forma perezosa,
 en su propio fichero JavaScript.
 
+### Situación
+
+En [`features/situation`](src/app/features/situation), la pantalla de inicio:
+
+- **Contadores:** incidentes abiertos, abiertos sin recursos asignados y
+  recursos disponibles (`GET /api/resources?available=true`). Cuentan toda la
+  región, sin los filtros.
+- **Mapa** (`IncidentMap`, de `shared/map`): un marcador por incidente abierto,
+  con el número de su nivel sobre el color de su gravedad. Los avisos dados
+  por municipio no traen coordenadas: van en la capital de su municipio, con
+  el borde discontinuo y «Ubicación aproximada» en su ficha. Al pulsar un
+  marcador se abre una ficha con la gravedad, las detecciones, los recursos,
+  la última detección y «Ver incidente».
+- **Lista:** los mismos incidentes, del detectado más recientemente al que
+  menos. Toda la fila lleva al detalle. Pasar por una fila resalta su marcador,
+  y pulsar un marcador resalta su fila. Un incidente sin coordenadas ni
+  municipio conocido solo está en la lista («Sin ubicación en el mapa»).
+- **Filtros:** tipo de incendio y origen, en la dirección (`?type=…&source=…`),
+  así que siguen puestos al volver del detalle. Filtran a la vez el mapa y la
+  lista, en la consola: los incidentes abiertos ya están todos cargados.
+
+Pide todos los incidentes `ACTIVE` en páginas de 100 (`allIncidents`, que
+quita los repetidos si uno cambia de página entre dos peticiones) y lo recarga
+todo cada 30 s. Si una recarga falla, sigue mostrando lo último que llegó.
+
+La lista es la vía principal para un lector de pantalla: contiene todo lo que
+hay en el mapa. El mapa tiene nombre («Mapa de incidentes abiertos») y sus
+marcadores se alcanzan con el tabulador y se abren con Intro o espacio; Escape
+cierra la ficha y devuelve el foco al marcador. Si el mapa base no carga (sin
+internet), el mapa lo dice y los marcadores y la lista siguen funcionando.
+
+### Mapa
+
+`shared/map` lo comparten Situación y el alta:
+
+- **Mapa base:** IGN Base, del servicio WMTS del IGN
+  (`https://www.ign.es/wmts/ign-base`, capa `IGNBaseTodo`, rejilla
+  `GoogleMapsCompatible`). Su licencia, la que declara el propio servicio, es
+  CC BY 4.0 con la mención «scne.es»: va en la atribución del mapa.
+- **Límites:** el mapa no sale del rectángulo que comprueba el núcleo
+  (`CANTABRIA_BOUNDS`, en `cantabria.ts`) y no se aleja más allá de verlo
+  entero.
+- **Marcadores:** dibujados con `divIcon` (HTML y CSS), sin las imágenes de
+  Leaflet.
+- La lógica que no depende de Leaflet (posición de cada incidente, marcadores,
+  filtros, contadores y orden) está en funciones aparte (`incident-markers.ts`,
+  `situation-logic.ts`) con sus tests.
+
+Los estilos de Leaflet van en `angular.json`, como estilos globales: pasan del
+límite de tamaño de los estilos de un componente.
+
 ### Detalle de un incidente
 
 En [`features/incidents/incident-detail`](src/app/features/incidents/incident-detail):
@@ -113,7 +166,13 @@ núcleo están en `report-form.ts`, aparte del componente:
   rectángulo que comprueba el núcleo (latitud 42,65–43,6 y longitud
   −4,95 a −3,05, límites incluidos). El rectángulo no está en el grafo ni en
   la API: si cambia en `IncidentEventValidator`, hay que cambiarlo en
-  `CANTABRIA_BOUNDS`.
+  `CANTABRIA_BOUNDS` (`shared/map/cantabria.ts`).
+- **Elegir en el mapa:** con la opción de coordenadas, abre un diálogo
+  (`MapPointDialog`) con el mismo mapa y los incidentes abiertos, para ver si
+  ya hay uno cerca. Al pulsar en el mapa se pone el punto (solo dentro del
+  rectángulo), y «Usar este punto» rellena la latitud y la longitud con coma
+  decimal y 4 decimales. Si el formulario ya tiene coordenadas válidas, el
+  mapa empieza en ellas. Las coordenadas se pueden seguir escribiendo a mano.
 - **Detalles:** descripción y hora de ocurrencia, opcionales. La hora se lee en
   hora de Madrid sea cual sea la zona del ordenador (`madridInstant`) y no
   puede ser posterior a ahora.
@@ -137,15 +196,15 @@ Al enviar:
 
 ## Estructura
 
-| Carpeta                   | Contenido                                                                                       |
-| ------------------------- | ----------------------------------------------------------------------------------------------- |
-| `src/app/core`            | Servicios de toda la aplicación: título de la página y reloj                                    |
-| `src/app/core/api`        | Cliente de la API: servicios por área, interceptor de errores y tipos generados (`generated`)   |
-| `src/app/core/catalog`    | Nombres en español de los códigos: catálogo del núcleo y textos de estados y orígenes           |
-| `src/app/layout`          | Barra superior, aviso «El núcleo no está disponible» y página «No encontrado»                   |
-| `src/app/shared`          | Lo reutilizable entre áreas: formatos (`shared/format`) y placa de gravedad (`shared/severity`) |
-| `src/app/features/<área>` | Pantallas de cada área, con sus rutas                                                           |
-| `src/styles`              | Paletas del tema de Material 3                                                                  |
+| Carpeta                   | Contenido                                                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `src/app/core`            | Servicios de toda la aplicación: título de la página y reloj                                                         |
+| `src/app/core/api`        | Cliente de la API: servicios por área, interceptor de errores y tipos generados (`generated`)                        |
+| `src/app/core/catalog`    | Nombres en español de los códigos: catálogo del núcleo y textos de estados y orígenes                                |
+| `src/app/layout`          | Barra superior, aviso «El núcleo no está disponible» y página «No encontrado»                                        |
+| `src/app/shared`          | Lo reutilizable entre áreas: formatos (`shared/format`), placa de gravedad (`shared/severity`) y mapa (`shared/map`) |
+| `src/app/features/<área>` | Pantallas de cada área, con sus rutas                                                                                |
+| `src/styles`              | Paletas del tema de Material 3                                                                                       |
 
 Los colores de la marca y la rampa de gravedad están como variables CSS en
 [`src/styles.scss`](src/styles.scss) (`--em-ink`, `--em-pine`,
@@ -218,13 +277,13 @@ Uno por área, en `src/app/core/api`. Las lecturas son `httpResource` (signals)
 que siguen a sus parámetros; las órdenes, `HttpClient`. Todas las rutas son
 relativas (`/api/...`) y pasan por el proxy.
 
-| Servicio             | Lecturas                                                 | Órdenes                                                                                            |
-| -------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `IncidentsApi`       | `list` (página con filtros), `detail`                    | `create` (con `confirmNew`), `whenRegistered`, `addDetection`, `assign`, `changeSeverity`, `close` |
-| `RecommendationsApi` | `forIncident` (con `needs`)                              |                                                                                                    |
-| `ResourcesApi`       | `list` (con filtros)                                     | `create`                                                                                           |
-| `ZonesApi`           | `list`                                                   |                                                                                                    |
-| `CatalogApi`         | `incidentTypes`, `resourceTypes` (a través de `Catalog`) |                                                                                                    |
+| Servicio             | Lecturas                                                                  | Órdenes                                                                                            |
+| -------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `IncidentsApi`       | `list` (página con filtros), `allIncidents` (todas las páginas), `detail` | `create` (con `confirmNew`), `whenRegistered`, `addDetection`, `assign`, `changeSeverity`, `close` |
+| `RecommendationsApi` | `forIncident` (con `needs`)                                               |                                                                                                    |
+| `ResourcesApi`       | `list` (con filtros)                                                      | `create`                                                                                           |
+| `ZonesApi`           | `list`                                                                    |                                                                                                    |
+| `CatalogApi`         | `incidentTypes`, `resourceTypes` (a través de `Catalog`)                  |                                                                                                    |
 
 El id de un aviso lo crea la consola (`newId`, un UUID) antes del primer envío
 y lo mantiene en los reintentos y en la confirmación: el núcleo no registra dos

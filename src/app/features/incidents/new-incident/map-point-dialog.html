@@ -1,0 +1,34 @@
+<h2 mat-dialog-title>Elegir el punto en el mapa</h2>
+
+<mat-dialog-content>
+  <p class="help" id="map-point-help">
+    Pulsa en el mapa para poner el punto del aviso. Los círculos son los incidentes abiertos. Si lo
+    prefieres, cierra el mapa y escribe la latitud y la longitud en el formulario.
+  </p>
+
+  <em-incident-map
+    class="map"
+    label="Mapa para elegir el punto del aviso"
+    pickPoint
+    [markers]="markers()"
+    [point]="point()"
+    (pointPicked)="pick($event)"
+  />
+
+  <div class="status" role="status">
+    @if (outside()) {
+      <p class="outside">Ese punto está fuera de Cantabria: elige uno dentro.</p>
+    } @else if (point()) {
+      <p>Punto elegido: {{ pointText() }}</p>
+    } @else {
+      <p class="quiet">Todavía no has elegido ningún punto.</p>
+    }
+  </div>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button matButton type="button" mat-dialog-close>Cancelar</button>
+  <button matButton="filled" type="button" [disabled]="!point()" [mat-dialog-close]="point()">
+    Usar este punto
+  </button>
+</mat-dialog-actions>

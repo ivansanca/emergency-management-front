@@ -1,15 +1,17 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { form } from '@angular/forms/signals';
+import { CANTABRIA_BOUNDS } from '../../../shared/map/cantabria';
 import {
-  CANTABRIA_BOUNDS,
   EMPTY_REPORT,
   fieldOfDetail,
+  formatCoordinate,
   parseDecimal,
   ReportModel,
   reportSchema,
   toDetection,
   toReport,
+  validCoordinates,
   zoneKey,
 } from './report-form';
 
@@ -128,6 +130,29 @@ describe('report form', () => {
       expect(parseDecimal('43,2,1')).toBeUndefined();
       expect(parseDecimal('1e3')).toBeUndefined();
       expect(parseDecimal('cuarenta')).toBeUndefined();
+    });
+  });
+
+  describe('formatCoordinate', () => {
+    it('writes four decimals with a decimal comma', () => {
+      expect(formatCoordinate(43.225912)).toBe('43,2259');
+      expect(formatCoordinate(-4.29115)).toBe('-4,2912');
+      expect(formatCoordinate(43)).toBe('43,0000');
+    });
+  });
+
+  describe('validCoordinates', () => {
+    const coordinates = (latitude: string, longitude: string) =>
+      validCoordinates({ ...EMPTY_REPORT, latitude, longitude });
+
+    it('gives the point of the form when both coordinates are valid and in Cantabria', () => {
+      expect(coordinates('43,2259', '-4.2911')).toEqual({ latitude: 43.2259, longitude: -4.2911 });
+    });
+
+    it('gives nothing when a coordinate is missing, wrong or outside Cantabria', () => {
+      expect(coordinates('', '-4,29')).toBeUndefined();
+      expect(coordinates('43,2', 'oeste')).toBeUndefined();
+      expect(coordinates('40,1', '-4,29')).toBeUndefined();
     });
   });
 

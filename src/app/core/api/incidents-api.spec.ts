@@ -6,7 +6,14 @@ import { firstValueFrom } from 'rxjs';
 import { apiProblemOf } from './api-error';
 import { apiErrorInterceptor } from './api-error-interceptor';
 import type { IncidentDetail, PageResponseIncidentSummary } from './generated/api';
-import { IncidentFilter, IncidentsApi, NewIncidentReport } from './incidents-api';
+import { CoreAvailability } from './core-availability';
+import {
+  IncidentFilter,
+  IncidentQuery,
+  IncidentsApi,
+  MAX_PAGE_SIZE,
+  NewIncidentReport,
+} from './incidents-api';
 
 const REPORT: NewIncidentReport = {
   id: '6f1c2b1e-1c7a-4d4f-9a52-0d7d3c1b2a10',
@@ -93,6 +100,74 @@ describe('IncidentsApi', () => {
       TestBed.tick();
 
       httpTesting.expectNone(() => true);
+    });
+  });
+
+  describe('allIncidents', () => {
+    const pageUrl = (page: number) =>
+      `/api/incidents?status=ACTIVE&page=${page}&size=${MAX_PAGE_SIZE}`;
+
+    it('asks pages of 100 until it has every incident', async () => {
+      const incidents = TestBed.runInInjectionContext(() =>
+        api.allIncidents(() => ({ status: 'ACTIVE' })),
+      );
+      TestBed.tick();
+
+      httpTesting
+        .expectOne(pageUrl(0))
+        .flush({ items: [{ id: 'A' }, { id: 'B' }], page: 0, totalPages: 3 });
+      httpTesting.expectOne(pageUrl(1)).flush({ items: [{ id: 'C' }], page: 1, totalPages: 3 });
+      // B moved to a later page between two requests: it is kept once.
+      httpTesting.expectOne(pageUrl(2)).flush({ items: [{ id: 'B' }], page: 2, totalPages: 3 });
+      await settle();
+
+      expect(incidents.value()?.map((incident) => incident.id)).toEqual(['A', 'B', 'C']);
+      httpTesting.expectNone(pageUrl(3));
+    });
+
+    it('stops at an empty page whatever the core announces', async () => {
+      const incidents = TestBed.runInInjectionContext(() =>
+        api.allIncidents(() => ({ status: 'ACTIVE' })),
+      );
+      TestBed.tick();
+
+      httpTesting.expectOne(pageUrl(0)).flush({ items: [{ id: 'A' }], page: 0, totalPages: 9 });
+      httpTesting.expectOne(pageUrl(1)).flush({ items: [], page: 1, totalPages: 9 });
+      await settle();
+
+      expect(incidents.value()?.map((incident) => incident.id)).toEqual(['A']);
+    });
+
+    it('gives an empty list without incidents, and nothing while there is no filter', async () => {
+      const filter = signal<IncidentQuery | undefined>(undefined);
+      const incidents = TestBed.runInInjectionContext(() => api.allIncidents(filter));
+      TestBed.tick();
+      httpTesting.expectNone(() => true);
+
+      filter.set({ status: 'ACTIVE' });
+      TestBed.tick();
+      httpTesting.expectOne(pageUrl(0)).flush({});
+      await settle();
+
+      expect(incidents.value()).toEqual([]);
+    });
+
+    it('fails as a whole when a page fails, and the notice can retry it', async () => {
+      const incidents = TestBed.runInInjectionContext(() =>
+        api.allIncidents(() => ({ status: 'ACTIVE' })),
+      );
+      TestBed.tick();
+      httpTesting.expectOne(pageUrl(0)).flush({ items: [{ id: 'A' }], page: 0, totalPages: 2 });
+      httpTesting.expectOne(pageUrl(1)).flush(null, { status: 503, statusText: 'Unavailable' });
+      await settle();
+      expect(incidents.status()).toBe('error');
+
+      TestBed.inject(CoreAvailability).retry();
+      TestBed.tick();
+
+      httpTesting.expectOne(pageUrl(0)).flush({ items: [{ id: 'A' }], page: 0, totalPages: 1 });
+      await settle();
+      expect(incidents.value()?.map((incident) => incident.id)).toEqual(['A']);
     });
   });
 

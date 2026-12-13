@@ -3,6 +3,7 @@ import { MatButton } from '@angular/material/button';
 import type { IncidentSummary } from '../../../core/api/generated/api';
 import { Catalog } from '../../../core/catalog/catalog';
 import { incidentSourceLabel, incidentStatusLabel } from '../../../core/catalog/fixed-labels';
+import { incidentTitle } from '../../../core/catalog/incident-title';
 import { Clock } from '../../../core/clock';
 import { MadridDateTimePipe, RelativeTimePipe } from '../../../shared/format/format-pipes';
 import { SeverityPlate } from '../../../shared/severity/severity-plate';
@@ -28,9 +29,4 @@ export class IncidentHeader {
   protected readonly closed = computed(() => this.incident().status === 'CLOSED');
   protected readonly status = computed(() => incidentStatusLabel(this.incident().status));
   protected readonly source = computed(() => incidentSourceLabel(this.incident().source));
-}
-
-export function incidentTitle(catalog: Catalog, incident: IncidentSummary): string {
-  const typeName = catalog.incidentTypeName(incident.type);
-  return incident.zoneName ? `${typeName} en ${incident.zoneName}` : typeName;
 }

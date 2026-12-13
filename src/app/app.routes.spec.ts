@@ -33,8 +33,17 @@ describe('App routes', () => {
     expect(heading()).toBe('Situación');
   });
 
+  it('opens Situación with the open incidents', async () => {
+    await harness.navigateByUrl('/situacion?type=FOREST_FIRE');
+
+    expect(currentUrl()).toBe('/situacion?type=FOREST_FIRE');
+    expect(heading()).toBe('Situación');
+    expect(documentTitle()).toBe('Situación · Emergencias Cantabria');
+    const httpTesting = TestBed.inject(HttpTestingController);
+    expect(httpTesting.match((request) => request.url === '/api/incidents')).toHaveLength(1);
+  });
+
   it.each([
-    ['/situacion', 'Situación'],
     ['/incidentes', 'Incidentes'],
     ['/recursos', 'Recursos'],
   ])('shows the provisional page at %s', async (url, title) => {

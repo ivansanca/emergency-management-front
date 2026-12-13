@@ -12,6 +12,8 @@ import { IncidentsApi } from '../../../core/api/incidents-api';
 import { newId } from '../../../core/api/new-id';
 import { ZonesApi } from '../../../core/api/zones-api';
 import { Catalog } from '../../../core/catalog/catalog';
+import { GeoPoint } from '../../../shared/map/cantabria';
+import { MapPointDialog, MapPointDialogData } from './map-point-dialog';
 import {
   NearbyIncidentChoice,
   NearbyIncidentDialog,
@@ -20,10 +22,12 @@ import {
 import {
   EMPTY_REPORT,
   fieldOfDetail,
+  formatCoordinate,
   ReportModel,
   reportSchema,
   toDetection,
   toReport,
+  validCoordinates,
   zoneKey,
 } from './report-form';
 
@@ -35,8 +39,8 @@ import {
  */
 type Phase = 'editing' | 'sending' | 'registering' | 'sent';
 
-/** The dialog grows to fit its content, up to the window with a margin. */
-const NEARBY_DIALOG_MAX_HEIGHT = 'calc(100vh - 2rem)';
+/** The dialogs grow to fit their content, up to the window with a margin. */
+const DIALOG_MAX_HEIGHT = 'calc(100vh - 2rem)';
 
 /** Enough suggestions to choose from without hiding the form. */
 const MAX_ZONE_SUGGESTIONS = 8;
@@ -128,6 +132,29 @@ export class NewIncidentPage {
     this.reportForm().errorSummary()[0]?.fieldTree().focusBoundControl();
   }
 
+  /** The map starts on the coordinates already written, if they are valid. */
+  protected chooseOnMap(): void {
+    this.dialog
+      .open<MapPointDialog, MapPointDialogData, GeoPoint>(MapPointDialog, {
+        data: { start: validCoordinates(this.model()) },
+        width: '64rem',
+        maxWidth: 'calc(100vw - 2rem)',
+        maxHeight: DIALOG_MAX_HEIGHT,
+      })
+      .afterClosed()
+      .subscribe((point) => {
+        if (point) {
+          this.model.update((model) => ({
+            ...model,
+            latitude: formatCoordinate(point.latitude),
+            longitude: formatCoordinate(point.longitude),
+          }));
+          this.reportForm.latitude().markAsTouched();
+          this.reportForm.longitude().markAsTouched();
+        }
+      });
+  }
+
   /** Back to where the operator came from, without sending anything. */
   protected cancel(): void {
     const state = this.location.getState() as { navigationId?: number } | null;
@@ -198,7 +225,7 @@ export class NewIncidentPage {
             detection: toDetection(problem.reportId, model),
           },
           width: '40rem',
-          maxHeight: NEARBY_DIALOG_MAX_HEIGHT,
+          maxHeight: DIALOG_MAX_HEIGHT,
           autoFocus: 'first-heading',
         },
       )
