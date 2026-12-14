@@ -1,0 +1,17 @@
+:host {
+  display: block;
+}
+
+.map {
+  height: clamp(16rem, calc(100vh - 24rem), 30rem);
+}
+
+:host(.compact) .map {
+  height: 16rem;
+}
+
+.outside {
+  margin: 0.5rem 0 0;
+  color: var(--mat-sys-error);
+  font-weight: 600;
+}

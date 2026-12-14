@@ -21,6 +21,12 @@ import { IGN_BASE_ATTRIBUTION, IGN_BASE_MAX_ZOOM, IGN_BASE_URL } from './base-la
 import { CANTABRIA_BOUNDS, GeoPoint } from './cantabria';
 import type { MapMarker } from './incident-markers';
 
+/** Where to look: a centre and how close, such as an address just chosen. */
+export interface MapView {
+  readonly center: GeoPoint;
+  readonly zoom: number;
+}
+
 /** The context of the card template: the id of the incident of the marker. */
 export interface MapCardContext {
   readonly $implicit: string;
@@ -65,8 +71,16 @@ export class IncidentMap {
   readonly card = input<TemplateRef<MapCardContext>>();
   /** A click on the map gives a point (pointPicked) instead of doing nothing. */
   readonly pickPoint = input(false, { transform: booleanAttribute });
-  /** A point to show, such as the one chosen; the map starts on it. */
+  /**
+   * A point to show, such as the one chosen; the map starts on it and moves to
+   * it when it changes to a place out of sight, such as another address.
+   */
   readonly point = input<GeoPoint | undefined>();
+  /**
+   * A view to show, over the point: the map goes to it each time it changes,
+   * and not when only the point moves, as when the operator corrects it.
+   */
+  readonly view = input<MapView | undefined>();
 
   readonly markerSelected = output<string>();
   readonly pointPicked = output<GeoPoint>();
@@ -104,6 +118,14 @@ export class IncidentMap {
         untracked(() => this.highlight(highlighted));
       }
     });
+    // Before the point: a new address moves the map, and then its point is in sight.
+    effect(() => {
+      const map = this.map();
+      const view = this.view();
+      if (map && view) {
+        untracked(() => map.setView([view.center.latitude, view.center.longitude], view.zoom));
+      }
+    });
     effect(() => {
       const map = this.map();
       const point = this.point();
@@ -111,6 +133,11 @@ export class IncidentMap {
         untracked(() => this.drawPoint(map, point));
       }
     });
+  }
+
+  /** The map itself, as the place to go when a point is missing. */
+  focus(): void {
+    this.container().nativeElement.focus();
   }
 
   private createMap(): void {
@@ -286,6 +313,10 @@ export class IncidentMap {
       return;
     }
     const position = L.latLng(point.latitude, point.longitude);
+    // A point picked on the map is in sight: the map only moves for one set from outside.
+    if (!map.getBounds().contains(position)) {
+      map.setView(position, Math.max(map.getZoom(), POINT_ZOOM));
+    }
     if (this.pointLayer) {
       this.pointLayer.setLatLng(position);
     } else {

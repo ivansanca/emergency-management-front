@@ -13,5 +13,8 @@ export const IGN_BASE_ATTRIBUTION =
   'Mapa base: <a href="https://www.ign.es">IGN</a> · ' +
   '<a href="https://www.scne.es">CC BY 4.0 scne.es</a>';
 
-/** The service has tiles up to 20; from 18 a municipality already fills the screen. */
-export const IGN_BASE_MAX_ZOOM = 18;
+/**
+ * The service has tiles up to 20, but 20 only enlarges 19, which already draws
+ * the numbers of the doorways: enough to place a report on its building.
+ */
+export const IGN_BASE_MAX_ZOOM = 19;

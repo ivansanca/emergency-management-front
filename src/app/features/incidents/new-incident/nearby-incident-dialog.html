@@ -1,6 +1,12 @@
 <h2 mat-dialog-title>{{ title() }}</h2>
 
 <mat-dialog-content>
+  @if (byZone) {
+    <p class="match">
+      No se puede medir la distancia porque tu aviso o el incidente no tienen una posición exacta:
+      coinciden el tipo y el municipio.
+    </p>
+  }
   <section class="nearby" aria-label="Incidente abierto">
     <em-severity-plate [type]="nearby.type" [severity]="nearby.severity ?? 0" />
 

@@ -61,6 +61,14 @@ curl http://localhost:4200/api/zones
 
 Si el núcleo no está arrancado, el proxy responde 502.
 
+La búsqueda de direcciones va directamente del navegador a CartoCiudad
+(`https://www.cartociudad.es/geocoder/api/geocoder`), que responde con
+`Access-Control-Allow-Origin: *`: no pasa por el proxy. En el despliegue no
+hace falta una entrada en nginx; si se añade una Content-Security-Policy,
+`connect-src` tiene que incluir `https://www.cartociudad.es`. Los datos de
+CartoCiudad son CC BY 4.0 («scne.es»): la atribución va bajo el campo de
+dirección.
+
 ## Pantallas
 
 | Ruta                | Pantalla                               |
@@ -160,19 +168,46 @@ núcleo están en `report-form.ts`, aparte del componente:
 
 - **Tipo y gravedad:** los tipos del catálogo, con su escala, y los niveles del
   tipo elegido con su descripción. Al cambiar de tipo, la gravedad se vacía.
-- **Ubicación:** un municipio de `GET /api/zones` (se busca por nombre, sin
-  tener en cuenta mayúsculas ni tildes) o unas coordenadas, que se pueden
-  escribir con coma decimal. Las coordenadas tienen que caer en el mismo
-  rectángulo que comprueba el núcleo (latitud 42,65–43,6 y longitud
-  −4,95 a −3,05, límites incluidos). El rectángulo no está en el grafo ni en
-  la API: si cambia en `IncidentEventValidator`, hay que cambiarlo en
-  `CANTABRIA_BOUNDS` (`shared/map/cantabria.ts`).
-- **Elegir en el mapa:** con la opción de coordenadas, abre un diálogo
-  (`MapPointDialog`) con el mismo mapa y los incidentes abiertos, para ver si
-  ya hay uno cerca. Al pulsar en el mapa se pone el punto (solo dentro del
-  rectángulo), y «Usar este punto» rellena la latitud y la longitud con coma
-  decimal y 4 decimales. Si el formulario ya tiene coordenadas válidas, el
-  mapa empieza en ellas. Las coordenadas se pueden seguir escribiendo a mano.
+- **Ubicación:** cuatro opciones, en radios: Municipio, Dirección, Mapa y
+  Coordenadas. Solo se valida y se envía la elegida; lo escrito en las demás se
+  conserva al cambiar de una a otra. El mapa nunca es la única vía.
+  - **Municipio:** uno de `GET /api/zones`, buscado por nombre sin tener en
+    cuenta mayúsculas ni tildes. Se envía su código (`zoneCode`).
+  - **Dirección:** autocompletar con el geocodificador de CartoCiudad (IGN),
+    desde 3 letras y 300 ms después de la última pulsación
+    (`core/geocoding/address-search.ts`). Se filtra a Cantabria
+    (`provincia_filter=Cantabria`) y al rectángulo del núcleo, y se dejan
+    fuera los municipios, que tienen su propia opción. Las calles y los
+    pueblos llegan sin punto: se pide con `find`. El punto se ve en un mapa
+    pequeño con los incidentes abiertos, más o menos cerca según el tipo
+    (zoom 18 para un portal o un lugar, 16 para una calle y 14 para un
+    pueblo; el IGN Base llega a 19, donde ya pinta los números de portal).
+    Se envían las coordenadas, y la dirección va al principio de la
+    descripción («Dirección: CALLE ALTA 10, Santander. …») porque el núcleo
+    no tiene un campo de dirección. Si CartoCiudad no responde, el formulario
+    propone el mapa o el municipio.
+  - **Corregir el punto:** al pulsar en el mapa pequeño se pide a CartoCiudad
+    la dirección del punto nuevo (`reverseGeocode`); solo cuenta la última
+    pulsación, y mientras llega no se puede enviar. La dirección enviada
+    siempre corresponde al punto enviado:
+    - si el portal que devuelve está a 100 m o menos, es la dirección del
+      punto: pasa al campo y a la descripción;
+    - si no, o si CartoCiudad no encuentra nada o no responde, la descripción
+      dice «Cerca de: …» con la dirección conocida más próxima (ese portal o
+      la última dirección que estaba en su punto) si está a 500 m o menos;
+    - y si no hay ninguna tan cerca, la descripción no lleva dirección.
+  - **Mapa:** el mapa compartido (`ReportPointMap`) dentro del formulario, con
+    los incidentes abiertos. Al pulsar se pone el punto (solo dentro del
+    rectángulo) y debajo se ven sus coordenadas. Si otra opción tiene un punto
+    válido, empieza en él (primero la opción de la que se viene).
+  - **Coordenadas:** escritas a mano, con coma decimal.
+
+  Los puntos tienen que caer en el mismo rectángulo que comprueba el núcleo
+  (latitud 42,65–43,6 y longitud −4,95 a −3,05, límites incluidos). El
+  rectángulo no está en el grafo ni en la API: si cambia en
+  `IncidentEventValidator`, hay que cambiarlo en `CANTABRIA_BOUNDS`
+  (`shared/map/cantabria.ts`).
+
 - **Detalles:** descripción y hora de ocurrencia, opcionales. La hora se lee en
   hora de Madrid sea cual sea la zona del ordenador (`madridInstant`) y no
   puede ser posterior a ahora.
@@ -189,10 +224,13 @@ Al enviar:
   (el núcleo solo manda el texto), también junto al campo.
 - Con el núcleo caído, el aviso global lo dice y el formulario conserva lo
   escrito.
-- Con un 409 por un incidente cercano (`NearbyIncidentDialog`), el operador
-  elige: añadir su aviso a ese incidente como una detección más, registrarlo
-  aparte (`confirmNew=true`, mismo id) o volver al formulario. El núcleo solo
-  busca incidentes cercanos para los avisos con coordenadas.
+- Con un 409 por un incidente que puede ser el mismo (`NearbyIncidentDialog`),
+  el operador elige: añadir su aviso a ese incidente como una detección más
+  (sin coordenadas si el aviso era por municipio), registrarlo aparte
+  (`confirmNew=true`, mismo id) o volver al formulario. Con `match: DISTANCE`
+  el título da la distancia («… abierto a 501 m»); con `match: ZONE`, el
+  municipio («… abierto en Cabuérniga») y explica que no se puede medir la
+  distancia porque uno de los dos no tiene posición exacta.
 
 ## Estructura
 

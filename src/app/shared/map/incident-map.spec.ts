@@ -1,7 +1,8 @@
 import { Component, signal } from '@angular/core';
+import * as L from 'leaflet';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { GeoPoint } from './cantabria';
-import { IncidentMap } from './incident-map';
+import { IncidentMap, MapView } from './incident-map';
 import type { MapMarker } from './incident-markers';
 
 const CABUERNIGA: MapMarker = {
@@ -33,6 +34,7 @@ const SANTANDER: MapMarker = {
       [card]="withCard() ? card : undefined"
       [pickPoint]="picking()"
       [point]="point()"
+      [view]="view()"
       (markerSelected)="selected.push($event)"
       (pointPicked)="picked.push($event)"
     />
@@ -48,6 +50,7 @@ class Host {
   readonly withCard = signal(true);
   readonly picking = signal(false);
   readonly point = signal<GeoPoint | undefined>(undefined);
+  readonly view = signal<MapView | undefined>(undefined);
   readonly selected: string[] = [];
   readonly picked: GeoPoint[] = [];
 }
@@ -254,6 +257,66 @@ describe('IncidentMap', () => {
     host.point.set(undefined);
     await fixture.whenStable();
     expect(element().querySelector('.em-map__point')).toBeNull();
+  });
+
+  it('moves to a new point out of sight, and not to one in sight', async () => {
+    await open((host) => host.point.set({ latitude: 43.2259, longitude: -4.2911 }));
+    const setView = vi.spyOn(L.Map.prototype, 'setView');
+
+    // A few metres away, as when the operator corrects it: the map stays where it is.
+    host.point.set({ latitude: 43.226, longitude: -4.2912 });
+    await fixture.whenStable();
+    expect(setView).not.toHaveBeenCalled();
+
+    // Another address, in Santander.
+    host.point.set({ latitude: 43.4603, longitude: -3.811 });
+    await fixture.whenStable();
+    expect(setView).toHaveBeenCalledTimes(1);
+    const [center, zoom] = setView.mock.calls[0];
+    expect(L.latLng(center).equals([43.4603, -3.811])).toBe(true);
+    expect(zoom).toBeGreaterThanOrEqual(13);
+  });
+
+  it('goes to each view it is given, as close as it says', async () => {
+    const portal = { latitude: 43.4603, longitude: -3.811 };
+    await open((host) => {
+      host.point.set(portal);
+      host.view.set({ center: portal, zoom: 18 });
+    });
+    const setView = vi.spyOn(L.Map.prototype, 'setView');
+
+    // Corrected a few metres away: the view stays.
+    host.point.set({ latitude: 43.4604, longitude: -3.8111 });
+    await fixture.whenStable();
+    expect(setView).not.toHaveBeenCalled();
+
+    // Another address, a village this time.
+    host.view.set({ center: { latitude: 43.2263, longitude: -4.3011 }, zoom: 14 });
+    host.point.set({ latitude: 43.2263, longitude: -4.3011 });
+    await fixture.whenStable();
+    expect(setView).toHaveBeenCalledTimes(1);
+    expect(setView.mock.calls[0][1]).toBe(14);
+    expect(L.latLng(setView.mock.calls[0][0]).equals([43.2263, -4.3011])).toBe(true);
+  });
+
+  it('starts as close as its first view says', async () => {
+    const setView = vi.spyOn(L.Map.prototype, 'setView');
+    const portal = { latitude: 43.4603, longitude: -3.811 };
+
+    await open((host) => {
+      host.point.set(portal);
+      host.view.set({ center: portal, zoom: 18 });
+    });
+
+    expect(setView.mock.calls.at(-1)?.[1]).toBe(18);
+  });
+
+  it('can be given the focus, as the place where a point is missing', async () => {
+    await open();
+
+    fixture.debugElement.query((node) => node.name === 'em-incident-map').componentInstance.focus();
+
+    expect(document.activeElement).toBe(canvas());
   });
 
   it('says so when the base map does not load, and stops saying it when it does', async () => {
