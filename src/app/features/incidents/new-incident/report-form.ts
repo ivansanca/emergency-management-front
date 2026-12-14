@@ -1,9 +1,81 @@
 import { applyWhen, required, schema, validate } from '@angular/forms/signals';
 import type { NewDetection, NewIncidentReport } from '../../../core/api/incidents-api';
 import { madridInstant } from '../../../shared/format/format';
-import { CANTABRIA_BOUNDS, GeoPoint, insideCantabria } from '../../../shared/map/cantabria';
+import type { PointAddress } from '../../../core/geocoding/address-search';
+import {
+  CANTABRIA_BOUNDS,
+  distanceMeters,
+  GeoPoint,
+  insideCantabria,
+} from '../../../shared/map/cantabria';
 
-export type LocationMode = 'zone' | 'coordinates';
+/** The four ways of giving the place, in the order of the form. Only the chosen one is sent. */
+export type LocationMode = 'zone' | 'address' | 'map' | 'coordinates';
+
+/** What the description says of the place: the address at the point sent, or one near it. */
+export interface AddressReference {
+  readonly kind: 'at' | 'near';
+  readonly label: string;
+}
+
+/** An address of CartoCiudad chosen in the list, with its point (corrected on the map, maybe). */
+export interface ChosenAddress {
+  /** The text of the field: the address chosen or the one found for the point corrected. */
+  readonly label: string;
+  /** The point sent. */
+  readonly point: GeoPoint;
+  /** The last address known to be at its point, to tell how far a corrected point is from it. */
+  readonly anchor: PointAddress;
+  /** What goes in the description; nothing when no address is near the point sent. */
+  readonly reference: AddressReference | undefined;
+}
+
+/**
+ * The doorway CartoCiudad gives for a point is the nearest one, even hundreds
+ * of metres away: within this distance it is taken as the address of the point.
+ */
+export const ADDRESS_AT_METERS = 100;
+
+/** Up to this distance an address still says where the point is, as «Cerca de». */
+export const ADDRESS_NEAR_METERS = 500;
+
+/** The address chosen in the list, at its own point. */
+export function chosenAddress(label: string, point: GeoPoint): ChosenAddress {
+  return { label, point, anchor: { label, point }, reference: { kind: 'at', label } };
+}
+
+/**
+ * The address after the operator moved its point, with the doorway CartoCiudad
+ * found for the new point (none if it found none or did not answer). The
+ * description never names an address that is not at the point sent: one
+ * close enough is the address; otherwise the nearest known one, the doorway
+ * or the last address at its point, goes as «Cerca de» if it is within
+ * ADDRESS_NEAR_METERS; and with none that close, nothing.
+ */
+export function correctedAddress(
+  chosen: ChosenAddress,
+  point: GeoPoint,
+  found: PointAddress | undefined,
+): ChosenAddress {
+  if (found && distanceMeters(point, found.point) <= ADDRESS_AT_METERS) {
+    return {
+      label: found.label,
+      point,
+      anchor: found,
+      reference: { kind: 'at', label: found.label },
+    };
+  }
+  const near = [found, chosen.anchor]
+    .filter((address): address is PointAddress => address !== undefined)
+    .map((address) => ({ address, distance: distanceMeters(point, address.point) }))
+    .filter(({ distance }) => distance <= ADDRESS_NEAR_METERS)
+    .sort((a, b) => a.distance - b.distance)[0];
+  return {
+    ...chosen,
+    point,
+    reference: near ? { kind: 'near', label: near.address.label } : undefined,
+  };
+}
 
 /**
  * What the operator writes, as the controls hold it: text, so that a field
@@ -17,6 +89,12 @@ export interface ReportModel {
   readonly severity: string;
   readonly location: LocationMode;
   readonly zoneName: string;
+  /** What is written in the address field. */
+  readonly address: string;
+  /** The address chosen in the list; it counts while the field still says it. */
+  readonly chosenAddress: ChosenAddress | null;
+  /** The point put on the map of the option Mapa. */
+  readonly mapPoint: GeoPoint | null;
   readonly latitude: string;
   readonly longitude: string;
   readonly description: string;
@@ -29,6 +107,9 @@ export const EMPTY_REPORT: ReportModel = {
   severity: '',
   location: 'zone',
   zoneName: '',
+  address: '',
+  chosenAddress: null,
+  mapPoint: null,
   latitude: '',
   longitude: '',
   description: '',
@@ -40,11 +121,20 @@ const FUTURE_TOLERANCE_MS = 60_000;
 
 const boundFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 
+/** CartoCiudad does not answer: the other options do not need it. */
+export const ADDRESSES_UNAVAILABLE =
+  'No se pueden buscar direcciones porque CartoCiudad no responde. ' +
+  'Pon el punto en el mapa o indica el municipio.';
+
 export interface ReportRulesContext {
   /** INE code of the municipality with that name, if there is one. */
   zoneCodeOf(name: string): string | undefined;
   /** False while the municipalities have not arrived. */
   zonesLoaded(): boolean;
+  /** CartoCiudad did not answer the last search of an address. */
+  addressSearchFailed(): boolean;
+  /** The address of a corrected point is being asked: sending now could name another one. */
+  addressPending(): boolean;
   /** Epoch milliseconds. */
   now(): number;
 }
@@ -71,6 +161,40 @@ export function reportSchema(context: ReportRulesContext) {
                 message: 'No se han podido cargar los municipios: indica las coordenadas.',
               };
         });
+      },
+    );
+
+    applyWhen(
+      path,
+      ({ valueOf }) => valueOf(path.location) === 'address',
+      (addressPath) => {
+        required(addressPath.address, { message: 'Escribe la dirección y elígela de la lista.' });
+        validate(addressPath.address, ({ value, valueOf }) => {
+          if (value().trim() && context.addressPending()) {
+            return {
+              kind: 'addressPending',
+              message: 'Espera a que se encuentre la dirección del punto corregido.',
+            };
+          }
+          if (!value().trim() || addressPoint(value(), valueOf(addressPath.chosenAddress))) {
+            return undefined;
+          }
+          return context.addressSearchFailed()
+            ? { kind: 'addressesUnavailable', message: ADDRESSES_UNAVAILABLE }
+            : { kind: 'unknownAddress', message: 'Elige una dirección de la lista.' };
+        });
+      },
+    );
+
+    applyWhen(
+      path,
+      ({ valueOf }) => valueOf(path.location) === 'map',
+      (mapPath) => {
+        validate(mapPath.mapPoint, ({ value }) =>
+          value()
+            ? undefined
+            : { kind: 'noPoint', message: 'Pulsa en el mapa para poner el punto del aviso.' },
+        );
       },
     );
 
@@ -157,6 +281,28 @@ export function validCoordinates(model: ReportModel): GeoPoint | undefined {
   return insideCantabria(point) ? point : undefined;
 }
 
+/** The point of the chosen address, while the field still says that address. */
+export function addressPoint(address: string, chosen: ChosenAddress | null): GeoPoint | undefined {
+  return chosen && chosen.label === address ? chosen.point : undefined;
+}
+
+/** The point the report would send with an option; none by municipality. */
+export function pointOf(
+  model: ReportModel,
+  mode: LocationMode = model.location,
+): GeoPoint | undefined {
+  switch (mode) {
+    case 'address':
+      return addressPoint(model.address, model.chosenAddress);
+    case 'map':
+      return model.mapPoint ?? undefined;
+    case 'coordinates':
+      return validCoordinates(model);
+    default:
+      return undefined;
+  }
+}
+
 /** A number written with a decimal comma or point; undefined if it is not one. */
 export function parseDecimal(text: string): number | undefined {
   const normalized = text.trim().replace(/^[−–]/, '-').replace(',', '.');
@@ -176,7 +322,7 @@ export function zoneKey(name: string): string {
     .trim();
 }
 
-/** The request of the core for a valid report. */
+/** The request of the core for a valid report: only the place of the chosen option. */
 export function toReport(
   id: string,
   model: ReportModel,
@@ -186,28 +332,47 @@ export function toReport(
     id,
     type: model.type,
     severity: Number(model.severity),
-    ...location(model, zoneCodeOf),
-    description: model.description.trim() || undefined,
+    ...(model.location === 'zone' ? { zoneCode: zoneCodeOf(model.zoneName) } : coordinates(model)),
+    description: description(model),
     occurredAt: madridInstant(model.occurredAt)?.toISOString(),
   };
 }
 
-/** The same report, added to an open incident as one more detection. */
+/** The same report, added to an open incident as one more detection; by municipality, without a point. */
 export function toDetection(reportId: string, model: ReportModel): NewDetection {
   return {
     id: reportId,
-    ...(model.location === 'coordinates' ? coordinates(model) : {}),
+    ...coordinates(model),
     occurredAt: madridInstant(model.occurredAt)?.toISOString(),
   };
 }
 
-function location(model: ReportModel, zoneCodeOf: (name: string) => string | undefined) {
-  return model.location === 'zone' ? { zoneCode: zoneCodeOf(model.zoneName) } : coordinates(model);
+function coordinates(model: ReportModel) {
+  const point = pointOf(model);
+  return point ? { latitude: point.latitude, longitude: point.longitude } : {};
 }
 
-function coordinates(model: ReportModel) {
-  return { latitude: parseDecimal(model.latitude), longitude: parseDecimal(model.longitude) };
+/**
+ * The core has no field for an address: it goes first in the description,
+ * so that whoever reads the incident knows where it was reported. Only one
+ * at the point sent, or near it as «Cerca de».
+ */
+function description(model: ReportModel): string | undefined {
+  const written = model.description.trim();
+  const reference = model.location === 'address' ? model.chosenAddress?.reference : undefined;
+  if (!reference) {
+    return written || undefined;
+  }
+  const prefix = reference.kind === 'at' ? 'Dirección' : 'Cerca de';
+  const address = `${prefix}: ${reference.label.replace(/\.$/, '')}.`;
+  return written ? `${address} ${written}` : address;
 }
+
+const LOCATION_FIELD = {
+  address: 'address',
+  map: 'mapPoint',
+  coordinates: 'latitude',
+} as const;
 
 /**
  * The field a 400 of the core is about. The core only sends a text, so it is
@@ -216,11 +381,11 @@ function coordinates(model: ReportModel) {
 export function fieldOfDetail(
   detail: string,
   location: LocationMode,
-): 'severity' | 'zoneName' | 'latitude' | undefined {
-  if (location === 'coordinates' && /coordenadas|latitud|longitud/i.test(detail)) {
-    return 'latitude';
+): 'severity' | 'zoneName' | 'address' | 'mapPoint' | 'latitude' | undefined {
+  if (location !== 'zone' && /coordenadas|latitud|longitud/i.test(detail)) {
+    return LOCATION_FIELD[location];
   }
-  if (location === 'zone' && /zona/i.test(detail)) {
+  if (location === 'zone' && /zona|municipio|ubicación desconocida/i.test(detail)) {
     return 'zoneName';
   }
   if (/gravedad|regla activa/i.test(detail)) {

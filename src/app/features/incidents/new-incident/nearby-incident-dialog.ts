@@ -29,8 +29,9 @@ export type NearbyIncidentChoice =
   { readonly kind: 'added'; readonly incidentId: string } | { readonly kind: 'separate' };
 
 /**
- * The core found an open incident of the same type near the report and
- * registered nothing: the operator says whether it is the same emergency.
+ * The core found an open incident of the same type that may be the same
+ * emergency, near the report or, when the distance cannot be measured, in the
+ * same municipality, and registered nothing: the operator says whether it is.
  * Adding the report happens here, so that an error is shown next to the
  * choice; registering it apart is up to the form, which sends it again.
  */
@@ -60,9 +61,15 @@ export class NearbyIncidentDialog {
   protected readonly nearby = this.data.nearby;
   protected readonly separate: NearbyIncidentChoice = { kind: 'separate' };
 
+  /** Found by municipality: the report or the incident has no exact position. */
+  protected readonly byZone = this.nearby.match === 'ZONE';
+
   protected readonly title = computed(() => {
     const typeName = lowerFirst(this.catalog.incidentTypeName(this.nearby.type));
     const distance = formatDistance(this.nearby.distanceMeters);
+    if (this.byZone && this.nearby.zoneName) {
+      return `Ya hay un ${typeName} abierto en ${this.nearby.zoneName}`;
+    }
     return distance
       ? `Ya hay un ${typeName} abierto a ${distance}`
       : `Ya hay un ${typeName} abierto cerca`;

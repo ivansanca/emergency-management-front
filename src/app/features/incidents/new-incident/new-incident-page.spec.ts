@@ -1,17 +1,25 @@
 import { Location } from '@angular/common';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { provideRouter, Router } from '@angular/router';
+import * as L from 'leaflet';
 import { apiErrorInterceptor } from '../../../core/api/api-error-interceptor';
 import { CoreAvailability } from '../../../core/api/core-availability';
 import { resetUnknownCodeWarnings } from '../../../core/catalog/unknown-code';
-import { NewIncidentPage } from './new-incident-page';
+import { CARTOCIUDAD_GEOCODER } from '../../../core/geocoding/address-search';
+import { ADDRESS_SEARCH_DELAY_MS, NewIncidentPage } from './new-incident-page';
+import { ADDRESSES_UNAVAILABLE } from './report-form';
 import {
   INCIDENT_TYPES,
   NEARBY_INCIDENT,
+  NEARBY_INCIDENT_BY_ZONE,
   nearbyProblem,
   RESOURCE_TYPES,
   ZONES,
@@ -84,7 +92,7 @@ describe('NewIncidentPage', () => {
   const url = () => TestBed.inject(Router).url;
   const errorOf = (id: string) => page().querySelector(`#${id}-error`)?.textContent?.trim();
   const formError = () => page().querySelector('.form-error')?.textContent?.trim();
-  const status = () => text(page().querySelector('[role="status"]')!);
+  const status = () => text(page().querySelector('.status[role="status"]')!);
 
   /**
    * Sending is a chain of promises (validation, request, wait) that Angular
@@ -208,6 +216,19 @@ describe('NewIncidentPage', () => {
           'San Pedro del Romeral',
         ]),
       );
+    });
+
+    it('offers every municipality that matches, not only the first ones', async () => {
+      const many = Array.from({ length: 12 }, (_, index) => ({
+        ineCode: `390${String(index).padStart(2, '0')}`,
+        name: `Municipio ${String(index + 1).padStart(2, '0')}`,
+      }));
+      await open([...many, ...ZONES]);
+
+      await write('#report-zone', 'municipio');
+
+      await until(() => expect(all('mat-option', document.body)).toHaveLength(12));
+      expect(text(all('mat-option', document.body).at(-1)!)).toBe('Municipio 12');
     });
   });
 
@@ -514,6 +535,68 @@ describe('NewIncidentPage', () => {
       httpTesting.expectNone(INCIDENTS_URL);
     });
 
+    describe('in the same municipality', () => {
+      /** A report by municipality: the core cannot measure the distance to anything. */
+      async function openByZone() {
+        await open();
+        await choose('Incendio forestal');
+        await choose('IGP 2');
+        await write('#report-zone', 'Cabuérniga');
+        registerReport();
+        (await nextRequest(INCIDENTS_URL)).flush(
+          nearbyProblem(REPORT_ID, NEARBY_INCIDENT_BY_ZONE),
+          {
+            status: 409,
+            statusText: 'Conflict',
+          },
+        );
+        await until(() => expect(button('Volver al formulario', dialog() ?? page())).toBeDefined());
+        return dialog()!;
+      }
+
+      it('names the municipality instead of a distance, and says why', async () => {
+        const opened = await openByZone();
+
+        expect(text(opened.querySelector('h2')!)).toBe(
+          'Ya hay un incendio forestal abierto en Cabuérniga',
+        );
+        expect(text(opened.querySelector('.match')!)).toBe(
+          'No se puede medir la distancia porque tu aviso o el incidente no tienen una posición exacta: coinciden el tipo y el municipio.',
+        );
+        expect(button('Es el mismo', opened)).toBeDefined();
+        expect(button('Es otro incendio', opened)).toBeDefined();
+
+        await choice('Volver al formulario');
+      });
+
+      it('adds the report without coordinates when it is the same fire', async () => {
+        await openByZone();
+
+        await choice('Es el mismo');
+
+        const request = await nextRequest(ADD_DETECTION_URL);
+        expect(request.request.body).toEqual({ id: REPORT_ID, occurredAt: undefined });
+        request.flush(
+          { incidentId: 'INC-7', detectionId: REPORT_ID, detectionCount: 4, added: true },
+          { status: 201, statusText: 'Created' },
+        );
+        await until(() => expect(url()).toBe('/incidentes/INC-7'));
+      });
+
+      it('registers it apart when it is another fire', async () => {
+        await openByZone();
+
+        await choice('Es otro incendio');
+
+        const request = await nextRequest(INCIDENTS_URL);
+        expect(request.request.params.get('confirmNew')).toBe('true');
+        expect(request.request.body.zoneCode).toBe('39014');
+        request.flush({ incidentId: REPORT_ID }, { status: 202, statusText: 'Accepted' });
+        (await nextRequest(`${INCIDENTS_URL}/${REPORT_ID}`)).flush({ incident: { id: REPORT_ID } });
+        await until(() => expect(url()).toBe(`/incidentes/${REPORT_ID}`));
+      });
+    });
+
     it('closes when the operator opens the incident', async () => {
       const opened = await openNearbyDialog();
 
@@ -524,10 +607,30 @@ describe('NewIncidentPage', () => {
     });
   });
 
-  describe('choosing the point on the map', () => {
+  describe('location', () => {
     const OPEN_INCIDENTS_URL = '/api/incidents?status=ACTIVE&page=0&size=100';
-    const canvas = () => dialog()!.querySelector<HTMLElement>('.em-map__canvas')!;
-    const chosen = () => text(dialog()!.querySelector('.status')!);
+    const CANDIDATES_URL = `${CARTOCIUDAD_GEOCODER}/candidates`;
+    const FIND_URL = `${CARTOCIUDAD_GEOCODER}/find`;
+    const REVERSE_URL = `${CARTOCIUDAD_GEOCODER}/reverseGeocode`;
+    const canvas = () => page().querySelector<HTMLElement>('.em-map__canvas')!;
+    const pointText = () => text(page().querySelector('.point-text')!);
+    const options = () => all('mat-option', document.body);
+
+    /** A street of Santander: CartoCiudad gives its point only with find. */
+    const STREET = {
+      id: '390750000174',
+      type: 'callejero',
+      address: 'CALLE ALTA, Santander',
+      lat: 0,
+      lng: 0,
+    };
+    const PORTAL = {
+      id: '06.39.075_390750004265',
+      type: 'portal',
+      address: 'CALLE ALTA 10, Santander',
+      lat: 43.4603,
+      lng: -3.811,
+    };
 
     beforeEach(() => {
       // jsdom does not lay out: the map takes the size of a screen.
@@ -535,92 +638,469 @@ describe('NewIncidentPage', () => {
       vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
     });
 
-    /** Opens the map from the form, with the open incidents on it. */
-    async function openMap() {
-      button('Elegir en el mapa')!.click();
-      // Not whenStable: the dialog waits for its incidents.
+    /*
+     * A search of an address or a map that loads its incidents leaves a request
+     * pending, and whenStable waits for it: these steps only run the effects.
+     */
+    async function typeIn(selector: string, value: string) {
+      const field = input(selector);
+      field.focus();
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
       TestBed.tick();
-      httpTesting
-        .expectOne(OPEN_INCIDENTS_URL)
-        .flush({ items: [{ ...NEARBY_INCIDENT_SUMMARY }], page: 0, totalPages: 1 });
-      httpTesting.expectOne('/api/zones').flush(ZONES);
+      await Promise.resolve();
+    }
+
+    function pick(label: string) {
+      radio(label).click();
+      TestBed.tick();
+    }
+
+    /** The map loads the open incidents when it appears. */
+    async function mapShown() {
+      const request = await vi.waitFor(() => {
+        TestBed.tick();
+        return httpTesting.expectOne(OPEN_INCIDENTS_URL);
+      });
+      request.flush({ items: [{ ...NEARBY_INCIDENT_SUMMARY }], page: 0, totalPages: 1 });
       await settle();
-      return dialog()!;
     }
 
     function clickMap(clientX: number, clientY: number) {
       canvas().dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY }));
     }
 
-    it('is offered only with the option of coordinates', async () => {
-      await open();
-      expect(button('Elegir en el mapa')).toBeUndefined();
+    /** Writes in the address field and lets the wait before asking CartoCiudad go by. */
+    async function searchAddress(value: string) {
+      await typeIn('#report-address', value);
+      vi.advanceTimersByTime(ADDRESS_SEARCH_DELAY_MS);
+      return vi.waitFor(() => httpTesting.expectOne((request) => request.url === CANDIDATES_URL));
+    }
 
-      await choose('Coordenadas');
+    async function chooseOption(label: string) {
+      await until(() => expect(options().map((option) => text(option))).toContain(label));
+      options()
+        .find((option) => text(option) === label)!
+        .click();
+      TestBed.tick();
+    }
 
-      expect(button('Elegir en el mapa')).toBeDefined();
+    function addressStatus() {
+      TestBed.tick();
+      return text(page().querySelector('#address-status')!);
+    }
+
+    /** The street of Santander, chosen in the list and placed by CartoCiudad. */
+    async function chooseStreet() {
+      await choose('Dirección');
+      (await searchAddress('calle alta')).flush([STREET, PORTAL]);
+      await chooseOption('CALLE ALTA, Santander');
+      (await nextRequest(FIND_URL)).flush({ ...STREET, lat: 43.459, lng: -3.8187 });
+      await mapShown();
+    }
+
+    describe('options', () => {
+      it('offers four options as radios with their label, by municipality first', async () => {
+        await open();
+
+        const modes = all('.location-modes label');
+        expect(modes.map((mode) => text(mode))).toEqual([
+          'Municipio',
+          'Dirección',
+          'Mapa',
+          'Coordenadas',
+        ]);
+        expect(modes.every((mode) => mode.querySelector('input[type="radio"]'))).toBe(true);
+        expect(radio('Municipio').checked).toBe(true);
+        expect(input('#report-zone')).not.toBeNull();
+      });
+
+      it('keeps what was written in each option when going from one to another', async () => {
+        await open();
+        await write('#report-zone', 'Cabuérniga');
+        await choose('Coordenadas');
+        await write('#report-latitude', '43,2259');
+        await write('#report-longitude', '-4,2911');
+        await choose('Dirección');
+        await write('#report-address', 'ca');
+
+        await choose('Municipio');
+        expect(input('#report-zone').value).toBe('Cabuérniga');
+        await choose('Coordenadas');
+        expect(input('#report-latitude').value).toBe('43,2259');
+        expect(input('#report-longitude').value).toBe('-4,2911');
+        await choose('Dirección');
+        expect(input('#report-address').value).toBe('ca');
+        // Two letters: CartoCiudad is not asked.
+        vi.advanceTimersByTime(ADDRESS_SEARCH_DELAY_MS);
+        httpTesting.expectNone((request) => request.url === CANDIDATES_URL);
+      });
+
+      it('sends only the option chosen', async () => {
+        await open();
+        await choose('Incendio forestal');
+        await choose('IGP 2');
+        await choose('Coordenadas');
+        await write('#report-latitude', '43,2259');
+        await write('#report-longitude', '-4,2911');
+        await choose('Municipio');
+        await write('#report-zone', 'Cabuérniga');
+
+        registerReport();
+
+        const body = (await nextRequest(INCIDENTS_URL)).request.body;
+        expect(body.zoneCode).toBe('39014');
+        expect(body).not.toHaveProperty('latitude');
+        expect(body).not.toHaveProperty('longitude');
+      });
     });
 
-    it('shows the open incidents and fills the coordinates with the point chosen', async () => {
-      await open();
-      await choose('Coordenadas');
+    describe('by address', () => {
+      it('searches CartoCiudad from three letters, once the operator stops typing', async () => {
+        await open();
+        await choose('Dirección');
 
-      const opened = await openMap();
-      expect(text(opened.querySelector('h2')!)).toBe('Elegir el punto en el mapa');
-      expect(canvas().getAttribute('aria-label')).toBe('Mapa para elegir el punto del aviso');
-      expect(opened.querySelectorAll('.em-marker')).toHaveLength(1);
-      expect(chosen()).toBe('Todavía no has elegido ningún punto.');
-      expect(button('Usar este punto', opened)!.disabled).toBe(true);
+        await typeIn('#report-address', 'cal');
+        await typeIn('#report-address', 'calle al');
+        vi.advanceTimersByTime(ADDRESS_SEARCH_DELAY_MS - 1);
+        httpTesting.expectNone((request) => request.url === CANDIDATES_URL);
 
-      clickMap(400, 300);
-      await settle();
+        vi.advanceTimersByTime(1);
+        const request = await vi.waitFor(() =>
+          httpTesting.expectOne((candidate) => candidate.url === CANDIDATES_URL),
+        );
+        expect(request.request.params.get('q')).toBe('calle al');
+        expect(request.request.params.get('provincia_filter')).toBe('Cantabria');
+        expect(addressStatus()).toBe('Buscando direcciones…');
 
-      expect(chosen()).toMatch(/^Punto elegido: Latitud 43,\d{4}, longitud -[34],\d{4}$/);
-      button('Usar este punto', opened)!.click();
-      await until(() => expect(dialog()).toBeNull());
+        request.flush([STREET, PORTAL]);
+        await until(() =>
+          expect(options().map((option) => text(option))).toEqual([
+            'CALLE ALTA, Santander',
+            'CALLE ALTA 10, Santander',
+          ]),
+        );
+        expect(input('#report-address').getAttribute('aria-describedby')).toBe(
+          'address-hint address-status',
+        );
+        expect(text(page().querySelector('.attribution')!)).toBe(
+          'Direcciones: CartoCiudad (IGN) · CC BY 4.0 scne.es',
+        );
+      });
 
-      expect(input('#report-latitude').value).toMatch(/^43,\d{4}$/);
-      expect(input('#report-longitude').value).toMatch(/^-[34],\d{4}$/);
-      expect(errorOf('latitude')).toBeUndefined();
+      it('says when no address matches', async () => {
+        await open();
+        await choose('Dirección');
+
+        (await searchAddress('zzzz')).flush([]);
+
+        await until(() =>
+          expect(addressStatus()).toBe('No hay ninguna dirección de Cantabria que coincida.'),
+        );
+      });
+
+      it('shows the point of the chosen address on a map with the open incidents', async () => {
+        await open();
+
+        await chooseStreet();
+
+        expect(input('#report-address').value).toBe('CALLE ALTA, Santander');
+        expect(canvas().getAttribute('aria-label')).toBe('Mapa del punto de la dirección');
+        expect(page().querySelectorAll('.em-marker')).toHaveLength(1);
+        expect(page().querySelector('.em-map__point')).not.toBeNull();
+        expect(pointText()).toBe('Punto de la dirección: Latitud 43,4590, longitud -3,8187');
+        // Choosing it does not search again.
+        vi.advanceTimersByTime(ADDRESS_SEARCH_DELAY_MS);
+        httpTesting.expectNone((request) => request.url === CANDIDATES_URL);
+      });
+
+      it('shows the address close, by its kind', async () => {
+        const setView = vi.spyOn(L.Map.prototype, 'setView');
+        await open();
+
+        await chooseStreet();
+        expect(setView.mock.calls.at(-1)?.[1]).toBe(16);
+
+        (await searchAddress('calle alta 10')).flush([PORTAL]);
+        await chooseOption('CALLE ALTA 10, Santander');
+        // Writing another address took the map away: it comes back with the new one.
+        await mapShown();
+        expect(setView.mock.calls.at(-1)?.[1]).toBe(18);
+      });
+
+      describe('corrected on the map', () => {
+        /** The street chosen, with a description, and a click on the map. */
+        async function correct(clientX: number, clientY: number) {
+          await open();
+          await choose('Incendio forestal');
+          await choose('IGP 2');
+          await write('#report-description', 'Humo detrás de las casas');
+          await chooseStreet();
+          clickMap(clientX, clientY);
+          TestBed.tick();
+          return nextRequest(REVERSE_URL);
+        }
+
+        /** The point asked for, as a doorway exactly there. */
+        function doorwayAt(request: TestRequest, number: number) {
+          return {
+            type: 'portal',
+            tip_via: 'CALLE',
+            address: 'ALTA',
+            portalNumber: number,
+            muni: 'Santander',
+            poblacion: 'Santander',
+            lat: Number(request.request.params.get('lat')),
+            lng: Number(request.request.params.get('lon')),
+          };
+        }
+
+        async function sent() {
+          registerReport();
+          return (await nextRequest(INCIDENTS_URL)).request.body;
+        }
+
+        it('asks the address of the new point, waits for it and sends it', async () => {
+          const reverse = await correct(100, 100);
+
+          expect(addressStatus()).toBe('Buscando la dirección del punto corregido…');
+          registerReport();
+          await until(() =>
+            expect(errorOf('address')).toBe(
+              'Espera a que se encuentre la dirección del punto corregido.',
+            ),
+          );
+          httpTesting.expectNone(INCIDENTS_URL);
+
+          reverse.flush(doorwayAt(reverse, 40));
+          await settle();
+
+          expect(input('#report-address').value).toBe('CALLE ALTA 40, Santander');
+          expect(addressStatus()).toBe('Dirección del punto corregido: CALLE ALTA 40, Santander.');
+          const body = await sent();
+          expect(body.latitude).toBe(Number(reverse.request.params.get('lat')));
+          expect(body.longitude).toBe(Number(reverse.request.params.get('lon')));
+          expect(body.description).toBe(
+            'Dirección: CALLE ALTA 40, Santander. Humo detrás de las casas',
+          );
+          // The field says the address found: it is not searched again.
+          vi.advanceTimersByTime(ADDRESS_SEARCH_DELAY_MS);
+          httpTesting.expectNone((request) => request.url === CANDIDATES_URL);
+        });
+
+        it('only takes the last of several corrections', async () => {
+          const first = await correct(100, 100);
+
+          clickMap(120, 110);
+          TestBed.tick();
+
+          expect(first.cancelled).toBe(true);
+          const last = await nextRequest(REVERSE_URL);
+          last.flush(doorwayAt(last, 42));
+          await settle();
+          expect(input('#report-address').value).toBe('CALLE ALTA 42, Santander');
+        });
+
+        it('says the address chosen is near when CartoCiudad does not answer', async () => {
+          // About 90 m from the point of the street.
+          const reverse = await correct(350, 280);
+
+          reverse.flush(null, { status: 503, statusText: 'Unavailable' });
+          await settle();
+
+          expect(addressStatus()).toBe(
+            'CartoCiudad no responde: en la descripción irá «Cerca de: CALLE ALTA, Santander».',
+          );
+          expect(input('#report-address').value).toBe('CALLE ALTA, Santander');
+          expect((await sent()).description).toBe(
+            'Cerca de: CALLE ALTA, Santander. Humo detrás de las casas',
+          );
+        });
+
+        it('sends no address when there is none near the new point', async () => {
+          // Most of a kilometre from the point of the street.
+          const reverse = await correct(0, 0);
+
+          reverse.flush(null, { status: 204, statusText: 'No Content' });
+          await settle();
+
+          expect(addressStatus()).toBe(
+            'No hay ninguna dirección en ese punto ni ninguna cerca: el aviso irá sin dirección en la descripción.',
+          );
+          const body = await sent();
+          expect(body.description).toBe('Humo detrás de las casas');
+          expect(body).not.toHaveProperty('zoneCode');
+        });
+
+        it('leaves the field alone when the operator writes over it meanwhile', async () => {
+          const reverse = await correct(100, 100);
+
+          await typeIn('#report-address', 'otra calle');
+          reverse.flush(doorwayAt(reverse, 40));
+          // Not whenStable: the search of «otra calle» is waiting for the operator to stop.
+          TestBed.tick();
+
+          expect(input('#report-address').value).toBe('otra calle');
+          // What it says is about the new search, not about the corrected point.
+          expect(addressStatus()).toBe('Buscando direcciones…');
+        });
+      });
+
+      it('only takes an address of the list', async () => {
+        await open();
+        await choose('Incendio forestal');
+        await choose('IGP 2');
+        await choose('Dirección');
+        (await searchAddress('calle alta 99')).flush([PORTAL]);
+
+        registerReport();
+
+        await until(() => expect(document.activeElement).toBe(input('#report-address')));
+        expect(errorOf('address')).toBe('Elige una dirección de la lista.');
+        httpTesting.expectNone(INCIDENTS_URL);
+      });
+
+      it('proposes the map or the municipality when CartoCiudad does not answer', async () => {
+        await open();
+        await choose('Dirección');
+
+        (await searchAddress('calle alta')).flush(null, { status: 503, statusText: 'Unavailable' });
+
+        await until(() =>
+          expect(text(page().querySelector('[role="alert"]')!)).toBe(ADDRESSES_UNAVAILABLE),
+        );
+        // CartoCiudad is not the core: the notice of the core stays hidden.
+        expect(TestBed.inject(CoreAvailability).unavailable()).toBe(false);
+
+        pick('Mapa');
+        await mapShown();
+        expect(canvas()).not.toBeNull();
+      });
+
+      it('says so when CartoCiudad does not give the point of the address', async () => {
+        await open();
+        await choose('Dirección');
+        (await searchAddress('calle alta')).flush([STREET]);
+        await chooseOption('CALLE ALTA, Santander');
+        expect(addressStatus()).toBe('Buscando el punto de la dirección…');
+
+        (await nextRequest(FIND_URL)).flush(null, { status: 500, statusText: 'Error' });
+
+        await until(() =>
+          expect(text(page().querySelector('[role="alert"]')!)).toBe(ADDRESSES_UNAVAILABLE),
+        );
+        expect(page().querySelector('.em-map__canvas')).toBeNull();
+      });
+
+      it('says so when CartoCiudad has no point for the address', async () => {
+        await open();
+        await choose('Dirección');
+        (await searchAddress('calle alta')).flush([STREET]);
+        await chooseOption('CALLE ALTA, Santander');
+
+        (await nextRequest(FIND_URL)).flush({ ...STREET, lat: 40.4, lng: -3.7 });
+
+        await until(() =>
+          expect(addressStatus()).toBe(
+            'CartoCiudad no tiene el punto de esa dirección en Cantabria. Elige otra o pon el punto en el mapa.',
+          ),
+        );
+        expect(page().querySelector('.em-map__canvas')).toBeNull();
+      });
     });
 
-    it('does not take a point outside Cantabria', async () => {
-      await open();
-      await choose('Coordenadas');
-      const opened = await openMap();
+    describe('on the map', () => {
+      it('puts the point where the operator clicks and sends it', async () => {
+        await open();
+        await choose('Incendio forestal');
+        await choose('IGP 2');
+        pick('Mapa');
+        await mapShown();
 
-      // The corner of the map is out at sea, north of the rectangle of the core.
-      clickMap(0, 0);
-      await settle();
+        expect(canvas().getAttribute('aria-label')).toBe('Mapa para elegir el punto del aviso');
+        expect(page().querySelectorAll('.em-marker')).toHaveLength(1);
+        expect(pointText()).toBe('Todavía no has elegido ningún punto.');
+        expect(text(page().querySelector('#map-help')!)).toContain(
+          'Si lo prefieres, usa la dirección, el municipio o las coordenadas.',
+        );
 
-      expect(chosen()).toBe('Ese punto está fuera de Cantabria: elige uno dentro.');
-      expect(button('Usar este punto', opened)!.disabled).toBe(true);
-    });
+        clickMap(400, 300);
+        await settle();
+        expect(pointText()).toMatch(/^Punto elegido: Latitud 43,\d{4}, longitud -[34],\d{4}$/);
 
-    it('starts on the coordinates of the form and keeps them when cancelled', async () => {
-      await open();
-      await choose('Coordenadas');
-      await write('#report-latitude', '43,2259');
-      await write('#report-longitude', '-4,2911');
+        registerReport();
 
-      const opened = await openMap();
+        const body = (await nextRequest(INCIDENTS_URL)).request.body;
+        expect(body.latitude).toBeCloseTo(43.125, 0);
+        expect(body).not.toHaveProperty('zoneCode');
+      });
 
-      expect(chosen()).toBe('Punto elegido: Latitud 43,2259, longitud -4,2911');
-      expect(opened.querySelector('.em-map__point')).not.toBeNull();
+      it('asks for the point and takes the operator to the map', async () => {
+        await open();
+        await choose('Incendio forestal');
+        await choose('IGP 2');
+        pick('Mapa');
+        await mapShown();
 
-      button('Cancelar', opened)!.click();
-      await until(() => expect(dialog()).toBeNull());
-      expect(input('#report-latitude').value).toBe('43,2259');
-    });
+        registerReport();
 
-    it('starts on the whole region when the coordinates of the form are not valid', async () => {
-      await open();
-      await choose('Coordenadas');
-      await write('#report-latitude', '40,1');
+        await until(() => expect(document.activeElement).toBe(canvas()));
+        expect(errorOf('map-point')).toBe('Pulsa en el mapa para poner el punto del aviso.');
+        httpTesting.expectNone(INCIDENTS_URL);
+      });
 
-      await openMap();
+      it('does not take a point outside Cantabria', async () => {
+        await open();
+        pick('Mapa');
+        await mapShown();
 
-      expect(chosen()).toBe('Todavía no has elegido ningún punto.');
+        // The corner of the map is out at sea, north of the rectangle of the core.
+        clickMap(0, 0);
+        await settle();
+
+        expect(text(page().querySelector('.outside')!)).toBe(
+          'Ese punto está fuera de Cantabria: elige uno dentro.',
+        );
+        expect(pointText()).toBe('Todavía no has elegido ningún punto.');
+      });
+
+      it('starts on the coordinates of another option', async () => {
+        await open();
+        await choose('Coordenadas');
+        await write('#report-latitude', '43,2259');
+        await write('#report-longitude', '-4,2911');
+
+        pick('Mapa');
+        await mapShown();
+
+        expect(pointText()).toBe('Punto elegido: Latitud 43,2259, longitud -4,2911');
+        expect(page().querySelector('.em-map__point')).not.toBeNull();
+      });
+
+      it('starts on the address chosen, the option the operator comes from', async () => {
+        await open();
+        await choose('Coordenadas');
+        await write('#report-latitude', '43,2259');
+        await write('#report-longitude', '-4,2911');
+        await chooseStreet();
+
+        pick('Mapa');
+        await mapShown();
+
+        expect(pointText()).toBe('Punto elegido: Latitud 43,4590, longitud -3,8187');
+      });
+
+      it('starts on the whole region when no option has a valid point', async () => {
+        await open();
+        await choose('Coordenadas');
+        await write('#report-latitude', '40,1');
+
+        pick('Mapa');
+        await mapShown();
+
+        expect(pointText()).toBe('Todavía no has elegido ningún punto.');
+        expect(page().querySelector('.em-map__point')).toBeNull();
+      });
     });
   });
 

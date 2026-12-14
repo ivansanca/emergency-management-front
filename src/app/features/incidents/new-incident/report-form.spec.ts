@@ -2,11 +2,20 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { form } from '@angular/forms/signals';
 import { CANTABRIA_BOUNDS } from '../../../shared/map/cantabria';
+import { GeoPoint } from '../../../shared/map/cantabria';
 import {
+  ADDRESS_AT_METERS,
+  ADDRESS_NEAR_METERS,
+  addressPoint,
+  ADDRESSES_UNAVAILABLE,
+  ChosenAddress,
+  chosenAddress,
+  correctedAddress,
   EMPTY_REPORT,
   fieldOfDetail,
   formatCoordinate,
   parseDecimal,
+  pointOf,
   ReportModel,
   reportSchema,
   toDetection,
@@ -19,11 +28,22 @@ const NOW = Date.parse('2026-11-27T14:00:00Z');
 const ZONE_CODES = new Map([[zoneKey('Cabuérniga'), '39014']]);
 const zoneCodeOf = (name: string) => ZONE_CODES.get(zoneKey(name));
 
-function errorsOf(values: Partial<ReportModel>, zonesLoaded = true) {
+function errorsOf(
+  values: Partial<ReportModel>,
+  zonesLoaded = true,
+  addressSearchFailed = false,
+  addressPending = false,
+) {
   const reportForm = TestBed.runInInjectionContext(() =>
     form(
       signal<ReportModel>({ ...EMPTY_REPORT, ...values }),
-      reportSchema({ zoneCodeOf, zonesLoaded: () => zonesLoaded, now: () => NOW }),
+      reportSchema({
+        zoneCodeOf,
+        zonesLoaded: () => zonesLoaded,
+        addressSearchFailed: () => addressSearchFailed,
+        addressPending: () => addressPending,
+        now: () => NOW,
+      }),
     ),
   );
   return Object.fromEntries(
@@ -34,6 +54,21 @@ function errorsOf(values: Partial<ReportModel>, zonesLoaded = true) {
 }
 
 const VALID: Partial<ReportModel> = { type: 'FOREST_FIRE', severity: '2', zoneName: 'Cabuérniga' };
+
+const CALLE_ALTA: ChosenAddress = chosenAddress('CALLE ALTA 10, Santander', {
+  latitude: 43.4603,
+  longitude: -3.811,
+});
+
+/** A point the given metres north of another (a degree of latitude is about 111.2 km). */
+function north(point: GeoPoint, meters: number): GeoPoint {
+  return { latitude: point.latitude + meters / 111_195, longitude: point.longitude };
+}
+const BY_ADDRESS: Partial<ReportModel> = {
+  location: 'address',
+  address: CALLE_ALTA.label,
+  chosenAddress: CALLE_ALTA,
+};
 
 describe('report form', () => {
   describe('rules', () => {
@@ -104,6 +139,50 @@ describe('report form', () => {
       });
     });
 
+    it('takes an address only when it was chosen in the list', () => {
+      expect(errorsOf({ ...VALID, ...BY_ADDRESS })).toEqual({});
+      expect(errorsOf({ ...VALID, location: 'address' })).toEqual({
+        address: 'Escribe la dirección y elígela de la lista.',
+      });
+      // Written again after choosing it: the point was of the address chosen.
+      expect(errorsOf({ ...VALID, ...BY_ADDRESS, address: 'CALLE ALTA 12, Santander' })).toEqual({
+        address: 'Elige una dirección de la lista.',
+      });
+    });
+
+    it('waits for the address of a corrected point before sending', () => {
+      expect(errorsOf({ ...VALID, ...BY_ADDRESS }, true, false, true)).toEqual({
+        address: 'Espera a que se encuentre la dirección del punto corregido.',
+      });
+    });
+
+    it('proposes the other options when CartoCiudad does not answer', () => {
+      expect(
+        errorsOf({ ...VALID, location: 'address', address: 'calle alta' }, true, true),
+      ).toEqual({ address: ADDRESSES_UNAVAILABLE });
+      expect(ADDRESSES_UNAVAILABLE).toContain('Pon el punto en el mapa o indica el municipio.');
+    });
+
+    it('asks for a point on the map', () => {
+      expect(errorsOf({ ...VALID, location: 'map' })).toEqual({
+        mapPoint: 'Pulsa en el mapa para poner el punto del aviso.',
+      });
+      expect(errorsOf({ ...VALID, location: 'map', mapPoint: CALLE_ALTA.point })).toEqual({});
+    });
+
+    it('checks only the chosen option, whatever the others hold', () => {
+      expect(
+        errorsOf({
+          ...VALID,
+          location: 'map',
+          mapPoint: CALLE_ALTA.point,
+          zoneName: 'Ninguno',
+          address: 'a medias',
+          latitude: 'x',
+        }),
+      ).toEqual({});
+    });
+
     it('accepts a past time in Madrid and rejects one in the future', () => {
       // 14:00 UTC is 15:00 in Madrid.
       expect(errorsOf({ ...VALID, occurredAt: '2026-11-27T15:00' })).toEqual({});
@@ -156,6 +235,103 @@ describe('report form', () => {
     });
   });
 
+  describe('correctedAddress', () => {
+    const corrected = north(CALLE_ALTA.point, 300);
+
+    it('takes the doorway found as the address when it is at the point', () => {
+      const found = { label: 'CALLE ALTA 40, Santander', point: north(corrected, 60) };
+
+      expect(correctedAddress(CALLE_ALTA, corrected, found)).toEqual({
+        label: 'CALLE ALTA 40, Santander',
+        point: corrected,
+        anchor: found,
+        reference: { kind: 'at', label: 'CALLE ALTA 40, Santander' },
+      });
+    });
+
+    it('says the nearest known address is near when the doorway is not at the point', () => {
+      // The doorway is 150 m away; the address chosen, 300 m.
+      const found = { label: 'CALLE ALTA 40, Santander', point: north(corrected, 150) };
+      expect(correctedAddress(CALLE_ALTA, corrected, found)).toMatchObject({
+        label: CALLE_ALTA.label,
+        point: corrected,
+        reference: { kind: 'near', label: 'CALLE ALTA 40, Santander' },
+      });
+
+      // Nothing found: the address chosen, 300 m away.
+      expect(correctedAddress(CALLE_ALTA, corrected, undefined).reference).toEqual({
+        kind: 'near',
+        label: CALLE_ALTA.label,
+      });
+    });
+
+    it('names no address when none is near the point', () => {
+      const far = north(CALLE_ALTA.point, ADDRESS_NEAR_METERS + 50);
+
+      expect(correctedAddress(CALLE_ALTA, far, undefined)).toMatchObject({
+        point: far,
+        reference: undefined,
+      });
+      expect(
+        correctedAddress(CALLE_ALTA, far, { label: 'Lejos', point: north(far, 800) }).reference,
+      ).toBeUndefined();
+    });
+
+    it('measures from the last address that was at its point', () => {
+      const first = correctedAddress(CALLE_ALTA, corrected, {
+        label: 'CALLE ALTA 40, Santander',
+        point: corrected,
+      });
+      // 450 m from the second address, 750 m from the one chosen first.
+      const second = north(corrected, 450);
+
+      expect(correctedAddress(first, second, undefined).reference).toEqual({
+        kind: 'near',
+        label: 'CALLE ALTA 40, Santander',
+      });
+    });
+
+    it('describes the address near the point, or none', () => {
+      const model: ReportModel = { ...EMPTY_REPORT, ...VALID, ...BY_ADDRESS, description: 'Humo' };
+      const near = correctedAddress(CALLE_ALTA, corrected, undefined);
+      const none = correctedAddress(CALLE_ALTA, north(CALLE_ALTA.point, 900), undefined);
+
+      expect(toReport('R-1', { ...model, chosenAddress: near }, zoneCodeOf).description).toBe(
+        'Cerca de: CALLE ALTA 10, Santander. Humo',
+      );
+      expect(toReport('R-1', { ...model, chosenAddress: none }, zoneCodeOf).description).toBe(
+        'Humo',
+      );
+      expect(
+        toReport('R-1', { ...model, chosenAddress: none, description: '' }, zoneCodeOf).description,
+      ).toBeUndefined();
+      expect(ADDRESS_AT_METERS).toBeLessThan(ADDRESS_NEAR_METERS);
+    });
+  });
+
+  describe('pointOf', () => {
+    const model: ReportModel = {
+      ...EMPTY_REPORT,
+      ...BY_ADDRESS,
+      mapPoint: { latitude: 43.2, longitude: -4.1 },
+      latitude: '43,3',
+      longitude: '-4',
+    };
+
+    it('gives the point of each option, and none by municipality', () => {
+      expect(pointOf(model)).toBe(CALLE_ALTA.point);
+      expect(pointOf(model, 'map')).toEqual({ latitude: 43.2, longitude: -4.1 });
+      expect(pointOf(model, 'coordinates')).toEqual({ latitude: 43.3, longitude: -4 });
+      expect(pointOf(model, 'zone')).toBeUndefined();
+    });
+
+    it('gives nothing for an address no longer written nor without a point', () => {
+      expect(pointOf({ ...model, address: 'otra' })).toBeUndefined();
+      expect(pointOf({ ...model, mapPoint: null }, 'map')).toBeUndefined();
+      expect(addressPoint('CALLE ALTA 10, Santander', null)).toBeUndefined();
+    });
+  });
+
   describe('requests', () => {
     it('sends the municipality by its code', () => {
       expect(
@@ -199,6 +375,59 @@ describe('report form', () => {
       });
     });
 
+    it('sends the point of the address, which goes first in the description', () => {
+      const model: ReportModel = {
+        ...EMPTY_REPORT,
+        ...VALID,
+        ...BY_ADDRESS,
+        description: ' Humo negro ',
+        latitude: '43,1',
+        longitude: '-4,2',
+      };
+
+      expect(toReport('R-1', model, zoneCodeOf)).toEqual({
+        id: 'R-1',
+        type: 'FOREST_FIRE',
+        severity: 2,
+        latitude: 43.4603,
+        longitude: -3.811,
+        description: 'Dirección: CALLE ALTA 10, Santander. Humo negro',
+        occurredAt: undefined,
+      });
+      expect(
+        toReport(
+          'R-1',
+          { ...model, chosenAddress: chosenAddress('Faro.', CALLE_ALTA.point), address: 'Faro.' },
+          zoneCodeOf,
+        ).description,
+      ).toBe('Dirección: Faro. Humo negro');
+      expect(toReport('R-1', { ...model, description: '' }, zoneCodeOf).description).toBe(
+        'Dirección: CALLE ALTA 10, Santander.',
+      );
+      // Only the chosen option: the address is not added to another one.
+      expect(toReport('R-1', { ...model, location: 'zone' }, zoneCodeOf).description).toBe(
+        'Humo negro',
+      );
+    });
+
+    it('sends the point of the map', () => {
+      const model: ReportModel = {
+        ...EMPTY_REPORT,
+        ...VALID,
+        location: 'map',
+        mapPoint: { latitude: 43.2, longitude: -4.1 },
+      };
+
+      expect(toReport('R-1', model, zoneCodeOf)).toMatchObject({ latitude: 43.2, longitude: -4.1 });
+      expect(toReport('R-1', model, zoneCodeOf)).not.toHaveProperty('zoneCode');
+      expect(toDetection('R-1', model)).toEqual({
+        id: 'R-1',
+        latitude: 43.2,
+        longitude: -4.1,
+        occurredAt: undefined,
+      });
+    });
+
     it('adds the report to an incident with its id, coordinates and time', () => {
       const model: ReportModel = {
         ...EMPTY_REPORT,
@@ -230,6 +459,11 @@ describe('report form', () => {
       expect(fieldOfDetail('Hay que indicar el código de zona o las coordenadas', 'zone')).toBe(
         'zoneName',
       );
+      expect(fieldOfDetail('Ubicación desconocida: no existe el municipio 39999', 'zone')).toBe(
+        'zoneName',
+      );
+      expect(fieldOfDetail('Las coordenadas están fuera de Cantabria', 'address')).toBe('address');
+      expect(fieldOfDetail('Las coordenadas están fuera de Cantabria', 'map')).toBe('mapPoint');
       expect(
         fieldOfDetail('No hay ninguna regla activa para FOREST_FIRE con gravedad 4', 'zone'),
       ).toBe('severity');

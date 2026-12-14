@@ -41,16 +41,28 @@ export const NEARBY_INCIDENT: NearbyIncident = {
   severity: 2,
   source: 'FIRMS',
   detectionCount: 3,
-  distanceMeters: 850,
   lastDetectedAt: '2026-11-27T13:55:00Z',
+  match: 'DISTANCE',
+  zoneName: 'Cabuérniga',
+  distanceMeters: 850,
 };
 
-/** The 409 of the core for a report near an open incident of the same type. */
+/** The same incident, found by municipality: the core cannot measure the distance. */
+export const NEARBY_INCIDENT_BY_ZONE: NearbyIncident = {
+  ...NEARBY_INCIDENT,
+  match: 'ZONE',
+  distanceMeters: null,
+};
+
+/** The 409 of the core for a report that may be the same fire as an open incident. */
 export function nearbyProblem(reportId: string, nearby: NearbyIncident = NEARBY_INCIDENT) {
   return {
     status: 409,
     title: 'Incidente cercano',
-    detail: `Ya hay un incidente FOREST_FIRE abierto a ${nearby.distanceMeters} m.`,
+    detail:
+      nearby.match === 'ZONE'
+        ? `Ya hay un incidente FOREST_FIRE abierto en ${nearby.zoneName} y no se puede medir la distancia.`
+        : `Ya hay un incidente FOREST_FIRE abierto a ${nearby.distanceMeters} m.`,
     reportId,
     nearbyIncident: nearby,
   };

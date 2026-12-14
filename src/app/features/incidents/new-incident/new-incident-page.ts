@@ -1,35 +1,49 @@
 import { Location } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { FieldTree, form, FormField, submit, TreeValidationResult } from '@angular/forms/signals';
-import { MatAutocomplete, MatAutocompleteTrigger, MatOption } from '@angular/material/autocomplete';
+import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
+import { MatOption, MatOptionSelectionChange } from '@angular/material/core';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subscription, switchMap, timer } from 'rxjs';
 import { ApiProblem, apiProblemOf } from '../../../core/api/api-error';
 import { IncidentsApi } from '../../../core/api/incidents-api';
 import { newId } from '../../../core/api/new-id';
 import { ZonesApi } from '../../../core/api/zones-api';
 import { Catalog } from '../../../core/catalog/catalog';
-import { GeoPoint } from '../../../shared/map/cantabria';
-import { MapPointDialog, MapPointDialogData } from './map-point-dialog';
+import {
+  AddressCandidate,
+  addressZoom,
+  AddressSearch,
+  PointAddress,
+} from '../../../core/geocoding/address-search';
+import { GeoPoint, insideCantabria } from '../../../shared/map/cantabria';
+import { MapView } from '../../../shared/map/incident-map';
 import {
   NearbyIncidentChoice,
   NearbyIncidentDialog,
   NearbyIncidentDialogData,
 } from './nearby-incident-dialog';
 import {
+  addressPoint,
+  ADDRESSES_UNAVAILABLE,
+  chosenAddress,
+  correctedAddress,
   EMPTY_REPORT,
   fieldOfDetail,
   formatCoordinate,
+  LocationMode,
+  pointOf,
   ReportModel,
   reportSchema,
   toDetection,
   toReport,
-  validCoordinates,
   zoneKey,
 } from './report-form';
+import { ReportPointMap } from './report-point-map';
 
 /**
  * editing: the operator fills the form (also after an error).
@@ -42,8 +56,24 @@ type Phase = 'editing' | 'sending' | 'registering' | 'sent';
 /** The dialogs grow to fit their content, up to the window with a margin. */
 const DIALOG_MAX_HEIGHT = 'calc(100vh - 2rem)';
 
-/** Enough suggestions to choose from without hiding the form. */
-const MAX_ZONE_SUGGESTIONS = 8;
+/** Fewer letters match half of Cantabria. */
+export const MIN_ADDRESS_LENGTH = 3;
+
+/** CartoCiudad is asked once the operator stops typing for a moment, not for every key. */
+export const ADDRESS_SEARCH_DELAY_MS = 300;
+
+/**
+ * Where the point of the chosen address stands: being asked to CartoCiudad,
+ * not given by it (failed: it did not answer; missing: it has none in Cantabria).
+ */
+type AddressLocating = 'idle' | 'locating' | 'failed' | 'missing';
+
+/**
+ * The address of a point the operator corrected on the map: being asked,
+ * or what the description will say (the address at the point, one near it,
+ * or none).
+ */
+type PointCheck = 'idle' | 'checking' | 'at' | 'near' | 'none';
 
 /** A report of the 112 operator, registered as a new incident or added to a nearby one. */
 @Component({
@@ -55,6 +85,7 @@ const MAX_ZONE_SUGGESTIONS = 8;
     MatButton,
     MatOption,
     MatProgressBar,
+    ReportPointMap,
     RouterLink,
   ],
   templateUrl: './new-incident-page.html',
@@ -67,6 +98,8 @@ export class NewIncidentPage {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly zonesResource = inject(ZonesApi).list();
+  private readonly addressSearch = inject(AddressSearch);
+  private readonly pointMap = viewChild(ReportPointMap);
 
   /**
    * Created once per form and sent in every attempt, in the confirmation and
@@ -74,7 +107,7 @@ export class NewIncidentPage {
    */
   protected readonly reportId = newId();
 
-  private readonly zones = computed(() =>
+  protected readonly zones = computed(() =>
     this.zonesResource.hasValue() ? (this.zonesResource.value() ?? []) : [],
   );
   private readonly zoneCodes = computed(
@@ -88,9 +121,18 @@ export class NewIncidentPage {
     reportSchema({
       zoneCodeOf: this.zoneCodeOf,
       zonesLoaded: () => this.zonesResource.hasValue(),
+      addressSearchFailed: () => this.addressSearchFailed(),
+      addressPending: () => this.pointCheck() === 'checking',
       now: () => Date.now(),
     }),
   );
+
+  protected readonly locationModes: readonly { value: LocationMode; label: string }[] = [
+    { value: 'zone', label: 'Municipio' },
+    { value: 'address', label: 'Dirección' },
+    { value: 'map', label: 'Mapa' },
+    { value: 'coordinates', label: 'Coordenadas' },
+  ];
 
   protected readonly types = this.catalog.incidentTypes;
   protected readonly levels = computed(() => this.catalog.levels(this.model().type));
@@ -104,8 +146,95 @@ export class NewIncidentPage {
         Number(!zoneKey(a.name ?? '').startsWith(typed)) -
         Number(!zoneKey(b.name ?? '').startsWith(typed)),
     );
-    return matches.slice(0, MAX_ZONE_SUGGESTIONS);
+    // All of them: the panel scrolls, and the operator can browse the 102 without typing.
+    return matches;
   });
+
+  /** The address chosen in the list, so that writing it in the field does not search again. */
+  private readonly selectedAddress = signal<string | undefined>(undefined);
+  private readonly addressQuery = computed(() => {
+    const model = this.model();
+    const text = model.address.trim();
+    return model.location === 'address' &&
+      text.length >= MIN_ADDRESS_LENGTH &&
+      model.address !== this.selectedAddress()
+      ? text
+      : undefined;
+  });
+  /** A new text cancels the search under way, so the wait before asking is a debounce. */
+  private readonly addressResults = rxResource({
+    params: this.addressQuery,
+    stream: ({ params }) =>
+      timer(ADDRESS_SEARCH_DELAY_MS).pipe(switchMap(() => this.addressSearch.candidates(params))),
+  });
+  protected readonly addressSuggestions = computed(() =>
+    this.addressResults.hasValue() ? this.addressResults.value() : [],
+  );
+  protected readonly addressLocating = signal<AddressLocating>('idle');
+  private addressRequest = 0;
+  protected readonly pointCheck = signal<PointCheck>('idle');
+  /** CartoCiudad did not answer for the corrected point (it is then as if it found nothing). */
+  private readonly pointCheckFailed = signal(false);
+  /** Only the last correction counts: a new one cancels the request of the previous one. */
+  private pointCheckRequest: Subscription | undefined;
+  /** Close to the address chosen, more or less by its kind; corrections do not move it. */
+  protected readonly addressView = signal<MapView | undefined>(undefined);
+  private readonly addressSearchFailed = computed(
+    () => this.addressResults.status() === 'error' || this.addressLocating() === 'failed',
+  );
+  /** What the search is doing, read out as it changes. */
+  protected readonly addressStatus = computed(() => {
+    if (this.addressLocating() === 'locating') {
+      return 'Buscando el punto de la dirección…';
+    }
+    if (this.addressLocating() === 'missing') {
+      return 'CartoCiudad no tiene el punto de esa dirección en Cantabria. Elige otra o pon el punto en el mapa.';
+    }
+    if (this.pointCheck() === 'checking') {
+      return 'Buscando la dirección del punto corregido…';
+    }
+    if (!this.addressQuery()) {
+      return this.pointCheckText();
+    }
+    if (this.addressResults.isLoading()) {
+      return 'Buscando direcciones…';
+    }
+    return this.addressResults.hasValue() && this.addressResults.value().length === 0
+      ? 'No hay ninguna dirección de Cantabria que coincida.'
+      : '';
+  });
+  /** What the description will say of the corrected point, while the field shows its address. */
+  private pointCheckText(): string {
+    const chosen = this.chosenPoint() ? this.model().chosenAddress : null;
+    const why = this.pointCheckFailed()
+      ? 'CartoCiudad no responde'
+      : 'No hay ninguna dirección en ese punto';
+    switch (chosen ? this.pointCheck() : 'idle') {
+      case 'at':
+        return `Dirección del punto corregido: ${chosen!.label}.`;
+      case 'near':
+        return `${why}: en la descripción irá «Cerca de: ${chosen!.reference!.label}».`;
+      case 'none':
+        return `${why} ni ninguna cerca: el aviso irá sin dirección en la descripción.`;
+      default:
+        return '';
+    }
+  }
+
+  /** CartoCiudad is down: said at once, unless the field already says it. */
+  protected readonly addressUnavailable = computed(
+    () =>
+      this.addressSearchFailed() &&
+      !this.errorOf(this.reportForm.address) &&
+      !addressPoint(this.model().address, this.model().chosenAddress),
+  );
+  protected readonly addressesUnavailableText = ADDRESSES_UNAVAILABLE;
+  /** The point of the chosen address, on the small map under the field. */
+  protected readonly chosenPoint = computed(() =>
+    addressPoint(this.model().address, this.model().chosenAddress),
+  );
+  /** The option the operator was on, where the map starts when there is a point. */
+  private lastLocation: LocationMode = EMPTY_REPORT.location;
 
   protected readonly phase = signal<Phase>('editing');
   protected readonly busy = computed(() => ['sending', 'registering'].includes(this.phase()));
@@ -113,7 +242,7 @@ export class NewIncidentPage {
   protected readonly formError = signal<string | undefined>(undefined);
 
   /** The first error of a field, once the operator has left it or tried to send. */
-  protected errorOf(field: FieldTree<string>): string | undefined {
+  protected errorOf<T>(field: FieldTree<T>): string | undefined {
     const state = field();
     return state.touched() ? state.errors()[0]?.message : undefined;
   }
@@ -129,30 +258,123 @@ export class NewIncidentPage {
       return;
     }
     await submit(this.reportForm, () => this.send(confirmNew));
-    this.reportForm().errorSummary()[0]?.fieldTree().focusBoundControl();
+    const first = this.reportForm().errorSummary()[0]?.fieldTree();
+    // The map is not a control of the form: it takes the focus itself.
+    if (first?.keyInParent() === 'mapPoint') {
+      this.pointMap()?.focus();
+    } else {
+      first?.focusBoundControl();
+    }
   }
 
-  /** The map starts on the coordinates already written, if they are valid. */
-  protected chooseOnMap(): void {
-    this.dialog
-      .open<MapPointDialog, MapPointDialogData, GeoPoint>(MapPointDialog, {
-        data: { start: validCoordinates(this.model()) },
-        width: '64rem',
-        maxWidth: 'calc(100vw - 2rem)',
-        maxHeight: DIALOG_MAX_HEIGHT,
-      })
-      .afterClosed()
-      .subscribe((point) => {
-        if (point) {
-          this.model.update((model) => ({
-            ...model,
-            latitude: formatCoordinate(point.latitude),
-            longitude: formatCoordinate(point.longitude),
-          }));
-          this.reportForm.latitude().markAsTouched();
-          this.reportForm.longitude().markAsTouched();
-        }
-      });
+  /**
+   * What was written in the other options stays. The map starts on the point
+   * of another option, the one the operator comes from first, if it has one.
+   */
+  protected locationChanged(): void {
+    const model = this.model();
+    if (model.location === 'map' && !model.mapPoint) {
+      const start = [this.lastLocation, 'address', 'coordinates']
+        .map((mode) => pointOf(model, mode as LocationMode))
+        .find((point) => point !== undefined);
+      if (start) {
+        this.model.update((current) => ({ ...current, mapPoint: start }));
+      }
+    }
+    this.lastLocation = model.location;
+  }
+
+  protected addressOptionSelected(
+    event: MatOptionSelectionChange,
+    candidate: AddressCandidate,
+  ): void {
+    if (event.isUserInput && event.source.selected) {
+      void this.chooseAddress(candidate);
+    }
+  }
+
+  /** The point of the address, from CartoCiudad; a later choice wins over an earlier one. */
+  private async chooseAddress(candidate: AddressCandidate): Promise<void> {
+    const request = ++this.addressRequest;
+    this.cancelPointCheck();
+    this.selectedAddress.set(candidate.label);
+    this.addressLocating.set('locating');
+    let point: GeoPoint | undefined;
+    try {
+      point = await firstValueFrom(this.addressSearch.locate(candidate));
+    } catch {
+      if (request === this.addressRequest) {
+        this.addressLocating.set('failed');
+      }
+      return;
+    }
+    if (request !== this.addressRequest) {
+      return;
+    }
+    if (!point || !insideCantabria(point)) {
+      this.addressLocating.set('missing');
+      return;
+    }
+    this.addressLocating.set('idle');
+    this.addressView.set({ center: point, zoom: addressZoom(candidate.type) });
+    this.model.update((model) => ({
+      ...model,
+      chosenAddress: chosenAddress(candidate.label, point),
+    }));
+  }
+
+  /** CartoCiudad places a street or a village at one of its points: the operator moves it. */
+  /**
+   * The point moves at once; its address comes from CartoCiudad, and until it
+   * arrives the report waits, so that it never names an address of another place.
+   */
+  protected correctAddressPoint(point: GeoPoint): void {
+    const chosen = this.model().chosenAddress;
+    if (!chosen) {
+      return;
+    }
+    this.cancelPointCheck();
+    this.model.update((model) => ({ ...model, chosenAddress: { ...chosen, point } }));
+    this.pointCheck.set('checking');
+    this.pointCheckRequest = this.addressSearch.reverse(point).subscribe({
+      next: (found) => this.pointChecked(point, found, false),
+      error: () => this.pointChecked(point, undefined, true),
+    });
+  }
+
+  private pointChecked(point: GeoPoint, found: PointAddress | undefined, failed: boolean): void {
+    const { address, chosenAddress: chosen } = this.model();
+    // Written over while it was asked: the operator is looking for another address.
+    if (!chosen || address !== chosen.label) {
+      this.pointCheck.set('idle');
+      return;
+    }
+    const corrected = correctedAddress(chosen, point, found);
+    // The field shows the address found: it is chosen, not searched again.
+    this.selectedAddress.set(corrected.label);
+    this.model.update((model) => ({
+      ...model,
+      address: corrected.label,
+      chosenAddress: corrected,
+    }));
+    this.pointCheckFailed.set(failed);
+    this.pointCheck.set(corrected.reference?.kind ?? 'none');
+  }
+
+  private cancelPointCheck(): void {
+    this.pointCheckRequest?.unsubscribe();
+    this.pointCheckRequest = undefined;
+    this.pointCheck.set('idle');
+    this.pointCheckFailed.set(false);
+  }
+
+  protected pickMapPoint(point: GeoPoint): void {
+    this.model.update((model) => ({ ...model, mapPoint: point }));
+    this.reportForm.mapPoint().markAsTouched();
+  }
+
+  protected pointText(point: GeoPoint): string {
+    return `Latitud ${formatCoordinate(point.latitude)}, longitud ${formatCoordinate(point.longitude)}`;
   }
 
   /** Back to where the operator came from, without sending anything. */

@@ -327,17 +327,24 @@ export interface components {
         NearbyIncident: {
             /** Format: int64 */
             detectionCount?: number;
-            /** Format: int64 */
-            distanceMeters?: number;
+            /**
+             * Format: int64
+             * @description Distancia en metros del aviso a la detección más cercana del incidente; null si se ha encontrado por municipio (match ZONE)
+             */
+            distanceMeters?: number | null;
             incidentId?: string;
             /** Format: date-time */
             lastDetectedAt?: string;
+            /** @description Cómo se ha encontrado el incidente */
+            match?: components["schemas"]["NearbyMatch"];
             /** Format: int32 */
             severity?: number;
             source?: components["schemas"]["IncidentSource"];
             type?: string;
+            /** @description Municipio del incidente */
+            zoneName?: string;
         };
-        /** @description Hay un incidente abierto del mismo tipo cerca del aviso. No se ha registrado nada. */
+        /** @description Hay un incidente abierto del mismo tipo que puede ser la misma emergencia: cerca del aviso o, si no se puede medir la distancia, en el mismo municipio. No se ha registrado nada. */
         NearbyIncidentProblem: {
             detail?: string;
             /** Format: uri */
@@ -350,6 +357,11 @@ export interface components {
             /** Format: uri */
             type?: string;
         };
+        /**
+         * @description Cómo se ha encontrado el incidente: DISTANCE, por la distancia a alguna de sus detecciones; ZONE, por estar en el mismo municipio porque no se puede medir la distancia (el aviso o el incidente no tienen posición).
+         * @enum {string}
+         */
+        NearbyMatch: "DISTANCE" | "ZONE";
         PageResponseIncidentSummary: {
             items?: components["schemas"]["IncidentSummary"][];
             /** Format: int32 */
@@ -479,6 +491,7 @@ export type IncidentSummary = components['schemas']['IncidentSummary'];
 export type IncidentTypeSummary = components['schemas']['IncidentTypeSummary'];
 export type NearbyIncident = components['schemas']['NearbyIncident'];
 export type NearbyIncidentProblem = components['schemas']['NearbyIncidentProblem'];
+export type NearbyMatch = components['schemas']['NearbyMatch'];
 export type PageResponseIncidentSummary = components['schemas']['PageResponseIncidentSummary'];
 export type Problem = components['schemas']['Problem'];
 export type ResourceNeed = components['schemas']['ResourceNeed'];
@@ -603,7 +616,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Hay un incidente abierto del mismo tipo cerca. Si es otra emergencia, se repite con confirmNew=true; si es la misma, se añade el aviso a ese incidente */
+            /** @description Puede ser el mismo incendio que un incidente abierto del mismo tipo: está cerca (match DISTANCE) o, si el aviso o el incidente no tienen posición, en el mismo municipio y dentro de la ventana de agrupación (match ZONE). Si es otra emergencia, se repite con confirmNew=true; si es la misma, se añade el aviso a ese incidente */
             409: {
                 headers: {
                     [name: string]: unknown;

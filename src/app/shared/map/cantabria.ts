@@ -26,3 +26,18 @@ export function insideCantabria(point: GeoPoint): boolean {
     point.longitude <= CANTABRIA_BOUNDS.maxLongitude
   );
 }
+
+const EARTH_RADIUS_METERS = 6_371_000;
+
+/** Distance along the surface of the Earth (haversine), enough for a few kilometres. */
+export function distanceMeters(from: GeoPoint, to: GeoPoint): number {
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const dLatitude = radians(to.latitude - from.latitude);
+  const dLongitude = radians(to.longitude - from.longitude);
+  const a =
+    Math.sin(dLatitude / 2) ** 2 +
+    Math.cos(radians(from.latitude)) *
+      Math.cos(radians(to.latitude)) *
+      Math.sin(dLongitude / 2) ** 2;
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(a));
+}

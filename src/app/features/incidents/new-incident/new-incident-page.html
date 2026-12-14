@@ -1,8 +1,8 @@
 <header class="page-header">
   <h1>Nuevo aviso</h1>
   <p class="lead">
-    Se registra como un incidente nuevo con su recomendación. Si hay uno abierto del mismo tipo
-    cerca, se te preguntará antes.
+    Se registra como un incidente nuevo con su recomendación. Si puede ser el mismo que uno abierto
+    del mismo tipo (cerca o en el mismo municipio), se te preguntará antes.
   </p>
 </header>
 
@@ -63,85 +63,179 @@
   <fieldset class="block" [disabled]="busy()">
     <legend>Ubicación</legend>
     <div class="location-modes">
-      <label class="mode">
-        <input type="radio" value="zone" [formField]="reportForm.location" />
-        Municipio
-      </label>
-      <label class="mode">
-        <input type="radio" value="coordinates" [formField]="reportForm.location" />
-        Coordenadas
-      </label>
+      @for (mode of locationModes; track mode.value) {
+        <label class="mode">
+          <input
+            type="radio"
+            [value]="mode.value"
+            [formField]="reportForm.location"
+            (change)="locationChanged()"
+          />
+          {{ mode.label }}
+        </label>
+      }
     </div>
 
-    @if (model().location === 'zone') {
-      <div class="field">
-        <label for="report-zone">Municipio</label>
-        <input
-          id="report-zone"
-          type="text"
-          autocomplete="off"
-          [formField]="reportForm.zoneName"
-          [matAutocomplete]="zoneOptions"
-          [attr.aria-invalid]="errorOf(reportForm.zoneName) ? true : null"
-          [attr.aria-describedby]="
-            errorOf(reportForm.zoneName) ? 'zone-hint zone-error' : 'zone-hint'
-          "
-        />
-        <mat-autocomplete #zoneOptions="matAutocomplete">
-          @for (zone of zoneSuggestions(); track zone.ineCode) {
-            <mat-option [value]="zone.name">{{ zone.name }}</mat-option>
+    @switch (model().location) {
+      @case ('zone') {
+        <div class="field">
+          <label for="report-zone">Municipio</label>
+          <input
+            id="report-zone"
+            type="text"
+            autocomplete="off"
+            [formField]="reportForm.zoneName"
+            [matAutocomplete]="zoneOptions"
+            [attr.aria-invalid]="errorOf(reportForm.zoneName) ? true : null"
+            [attr.aria-describedby]="
+              errorOf(reportForm.zoneName) ? 'zone-hint zone-error' : 'zone-hint'
+            "
+          />
+          <mat-autocomplete #zoneOptions="matAutocomplete">
+            @for (zone of zoneSuggestions(); track zone.ineCode) {
+              <mat-option [value]="zone.name">{{ zone.name }}</mat-option>
+            }
+          </mat-autocomplete>
+          <p id="zone-hint" class="hint">Escribe parte del nombre y elígelo de la lista.</p>
+          @if (errorOf(reportForm.zoneName); as error) {
+            <p id="zone-error" class="field-error">{{ error }}</p>
           }
-        </mat-autocomplete>
-        <p id="zone-hint" class="hint">Escribe parte del nombre y elígelo de la lista.</p>
-        @if (errorOf(reportForm.zoneName); as error) {
-          <p id="zone-error" class="field-error">{{ error }}</p>
+        </div>
+      }
+      @case ('address') {
+        <div class="field">
+          <label for="report-address">Dirección</label>
+          <input
+            id="report-address"
+            type="text"
+            autocomplete="off"
+            [formField]="reportForm.address"
+            [matAutocomplete]="addressOptions"
+            [attr.aria-invalid]="errorOf(reportForm.address) ? true : null"
+            [attr.aria-describedby]="
+              errorOf(reportForm.address)
+                ? 'address-hint address-status address-error'
+                : 'address-hint address-status'
+            "
+          />
+          <mat-autocomplete #addressOptions="matAutocomplete">
+            @for (candidate of addressSuggestions(); track candidate.id) {
+              <mat-option
+                [value]="candidate.label"
+                (onSelectionChange)="addressOptionSelected($event, candidate)"
+                >{{ candidate.label }}</mat-option
+              >
+            }
+          </mat-autocomplete>
+          <p id="address-hint" class="hint">
+            Escribe al menos 3 letras y elígela de la lista. Se envía su punto y la dirección va al
+            principio de la descripción.
+          </p>
+          <p id="address-status" class="hint address-status" role="status">
+            {{ addressStatus() }}
+          </p>
+          @if (errorOf(reportForm.address); as error) {
+            <p id="address-error" class="field-error">{{ error }}</p>
+          }
+          @if (addressUnavailable()) {
+            <p class="field-error" role="alert">{{ addressesUnavailableText }}</p>
+          }
+          <p class="attribution">
+            Direcciones:
+            <a href="https://www.cartociudad.es" target="_blank" rel="noopener"
+              >CartoCiudad (IGN)</a
+            >
+            · CC BY 4.0 scne.es
+          </p>
+        </div>
+        @if (chosenPoint(); as point) {
+          <div class="point-map">
+            <p id="address-map-help" class="hint">
+              Si el punto no es exacto, pulsa en el mapa para corregirlo. Los círculos son los
+              incidentes abiertos.
+            </p>
+            <em-report-point-map
+              compact
+              label="Mapa del punto de la dirección"
+              [zones]="zones()"
+              [point]="point"
+              [view]="addressView()"
+              (pointPicked)="correctAddressPoint($event)"
+            />
+            <p class="point-text" role="status">Punto de la dirección: {{ pointText(point) }}</p>
+          </div>
         }
-      </div>
-    } @else {
-      <p id="coordinates-hint" class="hint coordinates-hint">
-        En grados decimales. Cantabria va de 42,65 a 43,6 de latitud y de -4,95 a -3,05 de longitud.
-      </p>
-      <div class="coordinates">
-        <div class="field">
-          <label for="report-latitude">Latitud</label>
-          <input
-            id="report-latitude"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            [formField]="reportForm.latitude"
-            [attr.aria-invalid]="errorOf(reportForm.latitude) ? true : null"
-            [attr.aria-describedby]="
-              errorOf(reportForm.latitude) ? 'coordinates-hint latitude-error' : 'coordinates-hint'
-            "
+      }
+      @case ('map') {
+        <div class="point-map">
+          <p id="map-help" class="hint">
+            Pulsa en el mapa para poner el punto del aviso. Los círculos son los incidentes
+            abiertos. Si lo prefieres, usa la dirección, el municipio o las coordenadas.
+          </p>
+          <em-report-point-map
+            label="Mapa para elegir el punto del aviso"
+            [zones]="zones()"
+            [point]="model().mapPoint ?? undefined"
+            (pointPicked)="pickMapPoint($event)"
           />
-          @if (errorOf(reportForm.latitude); as error) {
-            <p id="latitude-error" class="field-error">{{ error }}</p>
+          <p class="point-text" role="status">
+            @if (model().mapPoint; as point) {
+              Punto elegido: {{ pointText(point) }}
+            } @else {
+              <span class="quiet">Todavía no has elegido ningún punto.</span>
+            }
+          </p>
+          @if (errorOf(reportForm.mapPoint); as error) {
+            <p id="map-point-error" class="field-error">{{ error }}</p>
           }
         </div>
-        <div class="field">
-          <label for="report-longitude">Longitud</label>
-          <input
-            id="report-longitude"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            [formField]="reportForm.longitude"
-            [attr.aria-invalid]="errorOf(reportForm.longitude) ? true : null"
-            [attr.aria-describedby]="
-              errorOf(reportForm.longitude)
-                ? 'coordinates-hint longitude-error'
-                : 'coordinates-hint'
-            "
-          />
-          @if (errorOf(reportForm.longitude); as error) {
-            <p id="longitude-error" class="field-error">{{ error }}</p>
-          }
+      }
+      @case ('coordinates') {
+        <p id="coordinates-hint" class="hint coordinates-hint">
+          En grados decimales. Cantabria va de 42,65 a 43,6 de latitud y de -4,95 a -3,05 de
+          longitud.
+        </p>
+        <div class="coordinates">
+          <div class="field">
+            <label for="report-latitude">Latitud</label>
+            <input
+              id="report-latitude"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              [formField]="reportForm.latitude"
+              [attr.aria-invalid]="errorOf(reportForm.latitude) ? true : null"
+              [attr.aria-describedby]="
+                errorOf(reportForm.latitude)
+                  ? 'coordinates-hint latitude-error'
+                  : 'coordinates-hint'
+              "
+            />
+            @if (errorOf(reportForm.latitude); as error) {
+              <p id="latitude-error" class="field-error">{{ error }}</p>
+            }
+          </div>
+          <div class="field">
+            <label for="report-longitude">Longitud</label>
+            <input
+              id="report-longitude"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              [formField]="reportForm.longitude"
+              [attr.aria-invalid]="errorOf(reportForm.longitude) ? true : null"
+              [attr.aria-describedby]="
+                errorOf(reportForm.longitude)
+                  ? 'coordinates-hint longitude-error'
+                  : 'coordinates-hint'
+              "
+            />
+            @if (errorOf(reportForm.longitude); as error) {
+              <p id="longitude-error" class="field-error">{{ error }}</p>
+            }
+          </div>
         </div>
-      </div>
-      <button matButton="outlined" type="button" class="pick-on-map" (click)="chooseOnMap()">
-        Elegir en el mapa
-      </button>
+      }
     }
   </fieldset>
 

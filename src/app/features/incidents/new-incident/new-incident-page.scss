@@ -185,8 +185,38 @@ legend {
   margin-bottom: 0.75rem;
 }
 
-.pick-on-map {
+.address-status:empty {
+  display: none;
+}
+
+.attribution {
+  margin: 0.25rem 0 0;
+  color: #56615d;
+  font-size: 0.8125rem;
+
+  a {
+    color: var(--em-pine);
+  }
+}
+
+.point-map {
+  display: grid;
+  gap: 0.5rem;
   margin-top: 1rem;
+
+  .field + & {
+    margin-top: 1rem;
+  }
+}
+
+.point-text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.quiet {
+  color: #56615d;
+  font-weight: 400;
 }
 
 .field-error,
