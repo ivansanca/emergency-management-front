@@ -628,6 +628,7 @@ describe('NewIncidentPage', () => {
       id: '06.39.075_390750004265',
       type: 'portal',
       address: 'CALLE ALTA 10, Santander',
+      muni: 'Santander',
       lat: 43.4603,
       lng: -3.811,
     };
@@ -1100,6 +1101,224 @@ describe('NewIncidentPage', () => {
 
         expect(pointText()).toBe('Todavía no has elegido ningún punto.');
         expect(page().querySelector('.em-map__point')).toBeNull();
+      });
+    });
+    describe('municipality of the point', () => {
+      const pointZone = () => input('#report-point-zone');
+
+      /** The nearest doorway, at the given metres north of the point asked. */
+      function doorwayNear(request: TestRequest, muni: string, meters = 0) {
+        return {
+          type: 'portal',
+          tip_via: 'BARRIO',
+          address: 'LA IGLESIA',
+          portalNumber: 3,
+          muni,
+          poblacion: muni,
+          lat: Number(request.request.params.get('lat')) + meters / 111_195,
+          lng: Number(request.request.params.get('lon')),
+        };
+      }
+
+      async function structureFire() {
+        await open();
+        await choose('Incendio estructural');
+        await choose('Nivel 1');
+      }
+
+      /** A click on the map and the wait before asking CartoCiudad for its doorway. */
+      async function clickAndAsk(clientX: number, clientY: number) {
+        clickMap(clientX, clientY);
+        TestBed.tick();
+        vi.advanceTimersByTime(ADDRESS_SEARCH_DELAY_MS);
+        return nextRequest(REVERSE_URL);
+      }
+
+      async function sent() {
+        registerReport();
+        return (await nextRequest(INCIDENTS_URL)).request.body;
+      }
+
+      async function structureFireOnMap() {
+        await structureFire();
+        pick('Mapa');
+        await mapShown();
+        return clickAndAsk(400, 300);
+      }
+
+      it('proposes the municipality of a doorway at the point, and sends it with the point', async () => {
+        const reverse = await structureFireOnMap();
+        // Empty while the doorway is asked: a report sent now goes with the point alone.
+        expect(pointZone().value).toBe('');
+
+        reverse.flush(doorwayNear(reverse, 'CABUERNIGA', 60));
+        await settle();
+
+        // As the list of the core writes it, whatever CartoCiudad's spelling.
+        expect(pointZone().value).toBe('Cabuérniga');
+        const body = await sent();
+        expect(body.zoneCode).toBe('39014');
+        expect(body.latitude).toBe(Number(reverse.request.params.get('lat')));
+        expect(body.longitude).toBe(Number(reverse.request.params.get('lon')));
+      });
+
+      it('proposes nothing when the doorway is farther than 100 m, and sends only the point', async () => {
+        const reverse = await structureFireOnMap();
+
+        reverse.flush(doorwayNear(reverse, 'Cabuérniga', 150));
+        await settle();
+
+        expect(pointZone().value).toBe('');
+        const body = await sent();
+        expect(body).not.toHaveProperty('zoneCode');
+        expect(body.latitude).toBeCloseTo(43.125, 0);
+      });
+
+      it('proposes nothing when CartoCiudad does not answer or has no doorway', async () => {
+        const failed = await structureFireOnMap();
+        failed.flush(null, { status: 503, statusText: 'Unavailable' });
+        await settle();
+        expect(pointZone().value).toBe('');
+
+        const none = await clickAndAsk(420, 310);
+        none.flush(null, { status: 204, statusText: 'No Content' });
+        await settle();
+        expect(pointZone().value).toBe('');
+      });
+
+      it('proposes nothing when the municipality of the doorway is not one of the list', async () => {
+        const reverse = await structureFireOnMap();
+
+        reverse.flush(doorwayNear(reverse, 'Mazcuerras'));
+        await settle();
+
+        expect(pointZone().value).toBe('');
+        expect((await sent()).zoneCode).toBeUndefined();
+      });
+
+      it('asks nothing for a forest fire, whose nearest doorway can be in the next municipality', async () => {
+        await open();
+        await choose('Incendio forestal');
+        await choose('IGP 2');
+        pick('Mapa');
+        await mapShown();
+        clickMap(400, 300);
+        TestBed.tick();
+        vi.advanceTimersByTime(ADDRESS_SEARCH_DELAY_MS);
+
+        httpTesting.expectNone((request) => request.url === REVERSE_URL);
+        expect(pointZone().value).toBe('');
+      });
+
+      it('takes back its proposal when the type becomes a forest fire', async () => {
+        const reverse = await structureFireOnMap();
+        reverse.flush(doorwayNear(reverse, 'Cabuérniga'));
+        await settle();
+
+        await choose('Incendio forestal');
+
+        expect(pointZone().value).toBe('');
+      });
+
+      it('proposes again when the point moves, while the municipality is its proposal', async () => {
+        const first = await structureFireOnMap();
+        first.flush(doorwayNear(first, 'Cabuérniga'));
+        await settle();
+
+        const second = await clickAndAsk(100, 100);
+        // The previous one no longer counts while the new point is asked.
+        expect(pointZone().value).toBe('');
+        second.flush(doorwayNear(second, 'Camaleño'));
+        await settle();
+
+        expect(pointZone().value).toBe('Camaleño');
+      });
+
+      it('sends the municipality the operator writes, and keeps it when the point moves', async () => {
+        const reverse = await structureFireOnMap();
+        reverse.flush(doorwayNear(reverse, 'Cabuérniga'));
+        await settle();
+
+        await typeIn('#report-point-zone', 'San Vicente de la Barquera');
+        clickMap(100, 100);
+        TestBed.tick();
+        vi.advanceTimersByTime(ADDRESS_SEARCH_DELAY_MS);
+
+        httpTesting.expectNone((request) => request.url === REVERSE_URL);
+        expect(pointZone().value).toBe('San Vicente de la Barquera');
+        expect((await sent()).zoneCode).toBe('39080');
+      });
+
+      it('takes a municipality of the list for a forest fire too, and only one of the list', async () => {
+        await open();
+        await fillByCoordinates();
+
+        await typeIn('#report-point-zone', 'cabu');
+        await until(() => expect(options().map((option) => text(option))).toEqual(['Cabuérniga']));
+        options()[0].click();
+        TestBed.tick();
+        expect(pointZone().value).toBe('Cabuérniga');
+        const body = await sent();
+        expect(body).toMatchObject({ zoneCode: '39014', latitude: 43.2259, longitude: -4.2911 });
+      });
+
+      it('says when the municipality written is not one of the list', async () => {
+        await open();
+        await fillByCoordinates();
+        await write('#report-point-zone', 'Potes');
+
+        registerReport();
+
+        await until(() => expect(errorOf('point-zone')).toBe('Elige un municipio de la lista.'));
+        expect(pointZone().getAttribute('aria-invalid')).toBe('true');
+        expect(pointZone().getAttribute('aria-describedby')).toBe('point-zone-error');
+        httpTesting.expectNone(INCIDENTS_URL);
+      });
+
+      it('proposes the municipality by coordinates, once both are written', async () => {
+        await structureFire();
+        await choose('Coordenadas');
+        await typeIn('#report-latitude', '43,2259');
+        await typeIn('#report-longitude', '-4,2911');
+        vi.advanceTimersByTime(ADDRESS_SEARCH_DELAY_MS);
+
+        const reverse = await nextRequest(REVERSE_URL);
+        expect(reverse.request.params.get('lat')).toBe('43.2259');
+        reverse.flush(doorwayNear(reverse, 'Cabuérniga', 20));
+        await settle();
+
+        expect(pointZone().value).toBe('Cabuérniga');
+      });
+
+      it('takes the municipality of a doorway chosen by address, without asking for it', async () => {
+        await structureFire();
+        await choose('Dirección');
+        (await searchAddress('calle alta 10')).flush([STREET, PORTAL]);
+        await chooseOption('CALLE ALTA 10, Santander');
+        await mapShown();
+
+        httpTesting.expectNone((request) => request.url === REVERSE_URL);
+        expect(pointZone().value).toBe('Santander');
+        expect(await sent()).toMatchObject({
+          zoneCode: '39075',
+          latitude: PORTAL.lat,
+          longitude: PORTAL.lng,
+        });
+      });
+
+      it('proposes nothing for a street, and the doorway found when its point is corrected', async () => {
+        await structureFire();
+        await chooseStreet();
+        expect(pointZone().value).toBe('');
+
+        clickMap(100, 100);
+        TestBed.tick();
+        const reverse = await nextRequest(REVERSE_URL);
+        reverse.flush(doorwayNear(reverse, 'Santander'));
+        await settle();
+
+        expect(input('#report-address').value).toBe('BARRIO LA IGLESIA 3, Santander');
+        expect(pointZone().value).toBe('Santander');
       });
     });
   });

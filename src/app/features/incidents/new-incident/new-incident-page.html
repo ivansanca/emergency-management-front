@@ -165,6 +165,7 @@
             <p class="point-text" role="status">Punto de la dirección: {{ pointText(point) }}</p>
           </div>
         }
+        <ng-container [ngTemplateOutlet]="pointZoneField" />
       }
       @case ('map') {
         <div class="point-map">
@@ -189,6 +190,7 @@
             <p id="map-point-error" class="field-error">{{ error }}</p>
           }
         </div>
+        <ng-container [ngTemplateOutlet]="pointZoneField" />
       }
       @case ('coordinates') {
         <p id="coordinates-hint" class="hint coordinates-hint">
@@ -235,8 +237,34 @@
             }
           </div>
         </div>
+        <ng-container [ngTemplateOutlet]="pointZoneField" />
       }
     }
+
+    <!-- The municipality of a point, the same field for the three options that send one. -->
+    <ng-template #pointZoneField>
+      <div class="field point-zone">
+        <label for="report-point-zone">Municipio <span class="optional">(opcional)</span></label>
+        <input
+          id="report-point-zone"
+          type="text"
+          autocomplete="off"
+          [formField]="reportForm.pointZoneName"
+          [matAutocomplete]="pointZoneOptions"
+          [attr.aria-invalid]="errorOf(reportForm.pointZoneName) ? true : null"
+          [attr.aria-describedby]="errorOf(reportForm.pointZoneName) ? 'point-zone-error' : null"
+          (input)="pointZoneWritten()"
+        />
+        <mat-autocomplete #pointZoneOptions="matAutocomplete" (optionSelected)="pointZoneWritten()">
+          @for (zone of pointZoneSuggestions(); track zone.ineCode) {
+            <mat-option [value]="zone.name">{{ zone.name }}</mat-option>
+          }
+        </mat-autocomplete>
+        @if (errorOf(reportForm.pointZoneName); as error) {
+          <p id="point-zone-error" class="field-error">{{ error }}</p>
+        }
+      </div>
+    </ng-template>
   </fieldset>
 
   <fieldset class="block" [disabled]="busy()">

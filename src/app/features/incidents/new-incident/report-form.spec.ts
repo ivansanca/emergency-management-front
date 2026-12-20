@@ -11,11 +11,13 @@ import {
   ChosenAddress,
   chosenAddress,
   correctedAddress,
+  doorwayZoneName,
   EMPTY_REPORT,
   fieldOfDetail,
   formatCoordinate,
   parseDecimal,
   pointOf,
+  proposesZone,
   ReportModel,
   reportSchema,
   toDetection,
@@ -192,6 +194,77 @@ describe('report form', () => {
       expect(errorsOf({ ...VALID, occurredAt: 'ayer' })).toEqual({
         occurredAt: 'Escribe una fecha y una hora válidas.',
       });
+    });
+  });
+
+  describe('municipality of a point', () => {
+    const MAP_POINT = { latitude: 43.2, longitude: -4.1 };
+    const BY_MAP: Partial<ReportModel> = { ...VALID, location: 'map', mapPoint: MAP_POINT };
+
+    it('is optional, but has to be one of the list when written', () => {
+      expect(errorsOf(BY_MAP)).toEqual({});
+      expect(errorsOf({ ...BY_MAP, pointZoneName: 'cabuerniga' })).toEqual({});
+      expect(errorsOf({ ...BY_MAP, pointZoneName: 'Potes' })).toEqual({
+        pointZoneName: 'Elige un municipio de la lista.',
+      });
+      expect(errorsOf({ ...BY_MAP, pointZoneName: 'Potes' }, false)).toEqual({
+        pointZoneName: 'No se han podido cargar los municipios: deja el municipio vacío.',
+      });
+      // By municipality it is not asked: only the field of that option counts.
+      expect(errorsOf({ ...VALID, pointZoneName: 'Potes' })).toEqual({});
+    });
+
+    it('goes with the point when written, and only the point when empty', () => {
+      const withZone = { ...EMPTY_REPORT, ...BY_MAP, pointZoneName: ' cabuérniga ' };
+
+      expect(toReport('R-1', withZone, zoneCodeOf)).toMatchObject({
+        zoneCode: '39014',
+        latitude: 43.2,
+        longitude: -4.1,
+      });
+      expect(toReport('R-1', { ...EMPTY_REPORT, ...BY_MAP }, zoneCodeOf)).not.toHaveProperty(
+        'zoneCode',
+      );
+      // By municipality, the field of that option is the one sent.
+      expect(
+        toReport('R-1', { ...withZone, location: 'zone', zoneName: 'Cabuérniga' }, zoneCodeOf),
+      ).toMatchObject({ zoneCode: '39014' });
+      // A detection belongs to its incident, which already has a municipality.
+      expect(toDetection('R-1', withZone)).not.toHaveProperty('zoneCode');
+    });
+
+    it('is proposed from the doorway at the point, only for a structure fire', () => {
+      const doorway = {
+        label: 'CALLE ALTA 10, Santander',
+        point: MAP_POINT,
+        doorwayMunicipality: 'Santander',
+      };
+
+      expect(proposesZone('STRUCTURE_FIRE')).toBe(true);
+      expect(proposesZone('FOREST_FIRE')).toBe(false);
+      expect(
+        doorwayZoneName('STRUCTURE_FIRE', north(MAP_POINT, ADDRESS_AT_METERS - 1), doorway),
+      ).toBe('Santander');
+      expect(
+        doorwayZoneName('STRUCTURE_FIRE', north(MAP_POINT, ADDRESS_AT_METERS + 1), doorway),
+      ).toBeUndefined();
+      // The nearest doorway of a forest can be across the boundary.
+      expect(doorwayZoneName('FOREST_FIRE', MAP_POINT, doorway)).toBeUndefined();
+      // Not a doorway, or no answer.
+      expect(
+        doorwayZoneName('STRUCTURE_FIRE', MAP_POINT, { label: 'CALLE ALTA', point: MAP_POINT }),
+      ).toBeUndefined();
+      expect(doorwayZoneName('STRUCTURE_FIRE', MAP_POINT, undefined)).toBeUndefined();
+      expect(doorwayZoneName('STRUCTURE_FIRE', undefined, doorway)).toBeUndefined();
+    });
+
+    it('keeps the municipality of a doorway chosen in the list', () => {
+      expect(chosenAddress('CALLE ALTA 10, Santander', MAP_POINT, 'Santander').anchor).toEqual({
+        label: 'CALLE ALTA 10, Santander',
+        point: MAP_POINT,
+        doorwayMunicipality: 'Santander',
+      });
+      expect(CALLE_ALTA.anchor).not.toHaveProperty('doorwayMunicipality');
     });
   });
 
@@ -471,7 +544,13 @@ describe('report form', () => {
 
     it('leaves next to the form what it cannot place', () => {
       expect(fieldOfDetail('Los datos del incidente no son válidos', 'zone')).toBeUndefined();
-      expect(fieldOfDetail('No existe la zona 39999', 'coordinates')).toBeUndefined();
+    });
+
+    it('places a municipality the core does not know on the municipality of the point', () => {
+      expect(
+        fieldOfDetail('Ubicación desconocida: no existe el municipio 39999', 'coordinates'),
+      ).toBe('pointZoneName');
+      expect(fieldOfDetail('No existe la zona 39999', 'map')).toBe('pointZoneName');
     });
   });
 });

@@ -22,6 +22,8 @@ export interface AddressCandidate {
   readonly label: string;
   /** Streets and villages come without a point: find gives it. */
   readonly point: GeoPoint | undefined;
+  /** The municipality of a doorway (portal), as CartoCiudad names it; none for other kinds. */
+  readonly doorwayMunicipality?: string;
 }
 
 /** The address of the nearest doorway to a point, from reverseGeocode. */
@@ -29,6 +31,11 @@ export interface PointAddress {
   readonly label: string;
   /** Where the doorway is, which can be hundreds of metres from the point asked. */
   readonly point: GeoPoint;
+  /**
+   * The municipality of the doorway, as CartoCiudad names it, when it is a
+   * doorway (portal): a building is in one municipality. None otherwise.
+   */
+  readonly doorwayMunicipality?: string;
 }
 
 /**
@@ -119,9 +126,14 @@ export class AddressSearch {
       })
       .pipe(
         map((place) => {
-          const doorway = place ? pointOf(place) : undefined;
-          const label = place ? doorwayLabel(place) : undefined;
-          return doorway && label ? { label, point: doorway } : undefined;
+          if (!place) {
+            return undefined;
+          }
+          const doorway = pointOf(place);
+          const label = doorwayLabel(place);
+          return doorway && label
+            ? { label, point: doorway, ...doorwayMunicipalityOf(place) }
+            : undefined;
         }),
       );
   }
@@ -151,7 +163,19 @@ function toCandidate(place: CartoCiudadPlace): AddressCandidate | undefined {
   if (!place.id || !place.type || !place.address) {
     return undefined;
   }
-  return { id: place.id, type: place.type, label: place.address, point: pointOf(place) };
+  return {
+    id: place.id,
+    type: place.type,
+    label: place.address,
+    point: pointOf(place),
+    ...doorwayMunicipalityOf(place),
+  };
+}
+
+function doorwayMunicipalityOf(place: CartoCiudadPlace): { doorwayMunicipality?: string } {
+  return place.type?.toLowerCase() === 'portal' && place.muni
+    ? { doorwayMunicipality: place.muni }
+    : {};
 }
 
 /** CartoCiudad sends 0, 0 for a place whose point only find gives. */

@@ -1,5 +1,5 @@
-import { Location } from '@angular/common';
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Location, NgTemplateOutlet } from '@angular/common';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FieldTree, form, FormField, submit, TreeValidationResult } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
@@ -8,7 +8,7 @@ import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
-import { firstValueFrom, Subscription, switchMap, timer } from 'rxjs';
+import { catchError, firstValueFrom, map, of, Subscription, switchMap, timer } from 'rxjs';
 import { ApiProblem, apiProblemOf } from '../../../core/api/api-error';
 import { IncidentsApi } from '../../../core/api/incidents-api';
 import { newId } from '../../../core/api/new-id';
@@ -22,7 +22,7 @@ import {
 } from '../../../core/geocoding/address-search';
 import { GeoPoint, insideCantabria } from '../../../shared/map/cantabria';
 import { MapView } from '../../../shared/map/incident-map';
-import { matchingZones, zoneKey } from '../../../shared/zones/zone-names';
+import { matchingZones, zoneKey, zoneOfPlaceName } from '../../../shared/zones/zone-names';
 import {
   NearbyIncidentChoice,
   NearbyIncidentDialog,
@@ -33,11 +33,13 @@ import {
   ADDRESSES_UNAVAILABLE,
   chosenAddress,
   correctedAddress,
+  doorwayZoneName,
   EMPTY_REPORT,
   fieldOfDetail,
   formatCoordinate,
   LocationMode,
   pointOf,
+  proposesZone,
   ReportModel,
   reportSchema,
   toDetection,
@@ -75,6 +77,18 @@ type AddressLocating = 'idle' | 'locating' | 'failed' | 'missing';
  */
 type PointCheck = 'idle' | 'checking' | 'at' | 'near' | 'none';
 
+/** The municipality the console proposes for the point: being asked, or its name in the list. */
+interface ZoneProposal {
+  readonly pending: boolean;
+  readonly name: string | undefined;
+}
+
+const NO_PROPOSAL: ZoneProposal = { pending: false, name: undefined };
+
+function samePoint(a: GeoPoint | undefined, b: GeoPoint | undefined): boolean {
+  return a === b || (!!a && !!b && a.latitude === b.latitude && a.longitude === b.longitude);
+}
+
 /** A report of the 112 operator, registered as a new incident or added to a nearby one. */
 @Component({
   selector: 'em-new-incident-page',
@@ -85,6 +99,7 @@ type PointCheck = 'idle' | 'checking' | 'at' | 'near' | 'none';
     MatButton,
     MatOption,
     MatProgressBar,
+    NgTemplateOutlet,
     ReportPointMap,
     RouterLink,
   ],
@@ -140,6 +155,64 @@ export class NewIncidentPage {
   protected readonly zoneSuggestions = computed(() =>
     matchingZones(this.zones(), this.model().zoneName),
   );
+  protected readonly pointZoneSuggestions = computed(() =>
+    matchingZones(this.zones(), this.model().pointZoneName),
+  );
+
+  /**
+   * The operator wrote or chose the municipality of the point (also by
+   * emptying it): from then on the console proposes nothing.
+   */
+  private readonly pointZoneByOperator = signal(false);
+  /**
+   * The point whose nearest doorway is asked, on the map or by coordinates,
+   * when the type lets the console propose a municipality. By address, the
+   * address chosen or found already says it.
+   */
+  private readonly doorwayQuery = computed(
+    () => {
+      const model = this.model();
+      return !this.pointZoneByOperator() &&
+        proposesZone(model.type) &&
+        (model.location === 'map' || model.location === 'coordinates')
+        ? pointOf(model)
+        : undefined;
+    },
+    { equal: samePoint },
+  );
+  /** As the address search: a new point cancels the request of the previous one. */
+  private readonly doorwayResult = rxResource({
+    params: this.doorwayQuery,
+    stream: ({ params }) =>
+      timer(ADDRESS_SEARCH_DELAY_MS).pipe(
+        switchMap(() => this.addressSearch.reverse(params)),
+        // CartoCiudad does not answer: nothing is proposed, the point goes alone.
+        catchError(() => of(undefined)),
+        map((doorway) => ({ point: params, doorway })),
+      ),
+  });
+  /** The municipality the console would put in the field now, by its name in the list. */
+  private readonly pointZoneProposal = computed<ZoneProposal>(() => {
+    const model = this.model();
+    if (!proposesZone(model.type)) {
+      return NO_PROPOSAL;
+    }
+    if (model.location === 'address') {
+      if (this.addressLocating() === 'locating' || this.pointCheck() === 'checking') {
+        return { pending: true, name: undefined };
+      }
+      const point = addressPoint(model.address, model.chosenAddress);
+      return this.proposal(doorwayZoneName(model.type, point, model.chosenAddress?.anchor));
+    }
+    if (!this.doorwayQuery()) {
+      return NO_PROPOSAL;
+    }
+    if (this.doorwayResult.isLoading()) {
+      return { pending: true, name: undefined };
+    }
+    const result = this.doorwayResult.hasValue() ? this.doorwayResult.value() : undefined;
+    return this.proposal(doorwayZoneName(model.type, result?.point, result?.doorway));
+  });
 
   /** The address chosen in the list, so that writing it in the field does not search again. */
   private readonly selectedAddress = signal<string | undefined>(undefined);
@@ -232,6 +305,34 @@ export class NewIncidentPage {
   /** An answer of the core about the whole report, next to the buttons. */
   protected readonly formError = signal<string | undefined>(undefined);
 
+  constructor() {
+    // The console keeps the field on its proposal, also empty, until the operator touches it.
+    effect(() => {
+      const { pending, name } = this.pointZoneProposal();
+      if (this.pointZoneByOperator()) {
+        return;
+      }
+      const proposed = pending ? '' : (name ?? '');
+      untracked(() => {
+        if (this.model().pointZoneName !== proposed) {
+          this.model.update((model) => ({ ...model, pointZoneName: proposed }));
+        }
+      });
+    });
+  }
+
+  /** The name of a municipality given by CartoCiudad, as the list of the core writes it. */
+  private proposal(placeName: string | undefined): ZoneProposal {
+    return {
+      pending: false,
+      name: placeName ? zoneOfPlaceName(this.zones(), placeName)?.name : undefined,
+    };
+  }
+
+  protected pointZoneWritten(): void {
+    this.pointZoneByOperator.set(true);
+  }
+
   /** The first error of a field, once the operator has left it or tried to send. */
   protected errorOf<T>(field: FieldTree<T>): string | undefined {
     const state = field();
@@ -310,12 +411,12 @@ export class NewIncidentPage {
     this.addressView.set({ center: point, zoom: addressZoom(candidate.type) });
     this.model.update((model) => ({
       ...model,
-      chosenAddress: chosenAddress(candidate.label, point),
+      chosenAddress: chosenAddress(candidate.label, point, candidate.doorwayMunicipality),
     }));
   }
 
-  /** CartoCiudad places a street or a village at one of its points: the operator moves it. */
   /**
+   * CartoCiudad places a street or a village at one of its points: the operator moves it.
    * The point moves at once; its address comes from CartoCiudad, and until it
    * arrives the report waits, so that it never names an address of another place.
    */

@@ -201,6 +201,24 @@ núcleo están en `report-form.ts`, aparte del componente:
     rectángulo) y debajo se ven sus coordenadas. Si otra opción tiene un punto
     válido, empieza en él (primero la opción de la que se viene).
   - **Coordenadas:** escritas a mano, con coma decimal.
+  - **Municipio del punto** (opcional), en Dirección, Mapa y Coordenadas, con
+    el mismo autocompletar que la opción Municipio. Sin código, el núcleo
+    asigna el municipio cuya capital está más cerca del punto, y cerca de un
+    límite puede ser el de al lado; con él, se envía `zoneCode` junto con las
+    coordenadas: el núcleo toma el municipio del código y mide desde el
+    punto. Vacío, se envía solo el punto. La consola lo propone solo en un
+    incendio estructural, porque un edificio es un portal y está en un
+    municipio: el del portal más cercano si está a 100 m o menos (el mismo
+    umbral que «Dirección»). Por dirección lo trae la dirección elegida o la
+    del punto corregido, si es un portal; en el mapa y por coordenadas se pide
+    con `reverseGeocode`, 300 ms después del último cambio. En un incendio
+    forestal no propone nada: el portal más cercano puede estar al otro lado
+    del límite. CartoCiudad da el nombre, que se busca en `GET /api/zones` con
+    `zoneKey` (también con el artículo al final, «Corrales de Buelna, Los»);
+    sin coincidencia o sin respuesta, no se propone nada. La propuesta se
+    recalcula al mover el punto o cambiar de tipo, y el campo queda vacío
+    mientras se pide; en cuanto el operador lo escribe, lo elige o lo borra,
+    es suyo y no se toca.
 
   Los puntos tienen que caer en el mismo rectángulo que comprueba el núcleo
   (latitud 42,65–43,6 y longitud −4,95 a −3,05, límites incluidos). El
