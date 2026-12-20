@@ -15,6 +15,7 @@ import type {
   IncidentSummary,
   operations,
   PageResponseIncidentSummary,
+  ReleaseResponse,
   SeverityChangeResponse,
 } from './generated/api';
 
@@ -151,6 +152,18 @@ export class IncidentsApi {
     return this.http.post<AssignmentResponse>(`${incidentUrl(incidentId)}/assignments`, {
       resourceId,
     });
+  }
+
+  /**
+   * Releases one resource and leaves the incident open. Answers with the
+   * recommendation computed after the release, which proposes a replacement
+   * if the resource covered a need.
+   */
+  release(incidentId: string, resourceId: string): Observable<ReleaseResponse> {
+    return this.http.post<ReleaseResponse>(
+      `${incidentUrl(incidentId)}/assignments/${segment(resourceId)}/release`,
+      null,
+    );
   }
 
   /** Answers with the incident and its new recommendation. */

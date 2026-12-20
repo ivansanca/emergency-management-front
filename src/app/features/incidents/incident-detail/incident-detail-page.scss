@@ -4,13 +4,18 @@
   margin: 0 auto;
 }
 
-.notice {
+.notice,
+.failure {
   margin: 1rem 0 0;
   font-weight: 600;
 
   &:empty {
     margin: 0;
   }
+}
+
+.failure {
+  color: var(--mat-sys-error);
 }
 
 .columns {

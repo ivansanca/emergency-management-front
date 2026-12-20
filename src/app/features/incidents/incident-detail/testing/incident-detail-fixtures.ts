@@ -4,6 +4,7 @@ import type {
   IncidentTypeSummary,
   ResourceSummary,
   ResourceTypeSummary,
+  SurplusResource,
 } from '../../../../core/api/generated/api';
 
 // Data shaped as the core answers for a forest fire in Cabuérniga (taken
@@ -177,6 +178,21 @@ export function recommendation(): DecisionResponse {
           },
         ],
       },
+    ],
+  };
+}
+
+/**
+ * After lowering the severity: the engine assigned now is left over, and so
+ * is a resource without a type that the detail does not name.
+ */
+export function recommendationWithSurplus(): DecisionResponse {
+  return {
+    ...recommendation(),
+    surplus: [
+      { resourceId: 'BRP-21', resourceType: 'RURAL_ENGINE', assignedAt: '2026-11-27T13:50:00Z' },
+      // The core sends null for a resource without a type; the generated types only say optional.
+      { resourceId: 'OLD-7', resourceType: null } as unknown as SurplusResource,
     ],
   };
 }

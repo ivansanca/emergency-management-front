@@ -73,6 +73,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/incidents/{incidentId}/assignments/{resourceId}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Libera un recurso asignado sin cerrar el incidente */
+        post: operations["releaseResource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/{incidentId}/close": {
         parameters: {
             query?: never;
@@ -232,6 +249,7 @@ export interface components {
             /** Format: int32 */
             severity?: number;
             shortfalls?: components["schemas"]["ResourceShortfall"][];
+            surplus?: components["schemas"]["SurplusResource"][];
         };
         DetectionAddedResponse: {
             added?: boolean;
@@ -384,6 +402,17 @@ export interface components {
             /** Format: uri */
             type?: string;
         };
+        ReleaseResponse: {
+            /** Format: date-time */
+            assignedAt?: string;
+            incidentId?: string;
+            recommendation?: components["schemas"]["DecisionResponse"];
+            /** Format: date-time */
+            releasedAt?: string;
+            resourceId?: string;
+            resourceName?: string;
+            resourceType?: string;
+        };
         ResourceNeed: {
             /** Format: int32 */
             assigned?: number;
@@ -459,6 +488,12 @@ export interface components {
             /** Format: int32 */
             severity?: number;
         };
+        SurplusResource: {
+            /** Format: date-time */
+            assignedAt?: string;
+            resourceId?: string;
+            resourceType?: string;
+        };
         ZoneSummary: {
             ineCode?: string;
             /** Format: double */
@@ -494,6 +529,7 @@ export type NearbyIncidentProblem = components['schemas']['NearbyIncidentProblem
 export type NearbyMatch = components['schemas']['NearbyMatch'];
 export type PageResponseIncidentSummary = components['schemas']['PageResponseIncidentSummary'];
 export type Problem = components['schemas']['Problem'];
+export type ReleaseResponse = components['schemas']['ReleaseResponse'];
 export type ResourceNeed = components['schemas']['ResourceNeed'];
 export type ResourceRecommendation = components['schemas']['ResourceRecommendation'];
 export type ResourceRequest = components['schemas']['ResourceRequest'];
@@ -504,6 +540,7 @@ export type ResourceTypeSummary = components['schemas']['ResourceTypeSummary'];
 export type SeverityChangeResponse = components['schemas']['SeverityChangeResponse'];
 export type SeverityLevel = components['schemas']['SeverityLevel'];
 export type SeverityRequest = components['schemas']['SeverityRequest'];
+export type SurplusResource = components['schemas']['SurplusResource'];
 export type ZoneSummary = components['schemas']['ZoneSummary'];
 export type $defs = Record<string, never>;
 export interface operations {
@@ -721,6 +758,56 @@ export interface operations {
                 };
             };
             /** @description El incidente está cerrado, o el recurso no está disponible o no es compatible */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Neo4j o Kafka no están disponibles. Se puede reintentar más tarde. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    releaseResource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incidentId: string;
+                resourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recurso liberado, con la recomendación recalculada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseResponse"];
+                };
+            };
+            /** @description No existe el incidente o el recurso */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description El incidente está cerrado o el recurso no está asignado ahora a ese incidente */
             409: {
                 headers: {
                     [name: string]: unknown;

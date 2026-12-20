@@ -4,16 +4,23 @@
     <p class="empty">Ningún recurso asignado.</p>
   } @else {
     <ul class="assigned">
-      @for (resource of assignedNow(); track resource.id) {
+      @for (resource of assignedNow(); track resource.resourceId) {
         <li>
-          <p class="name">{{ resource.name }}</p>
-          <p class="meta">
-            {{ resource.typeName }}
-            @if (resource.zoneName) {
-              · Parque: {{ resource.zoneName }}
-            }
-          </p>
-          <p class="meta">Desde {{ resource.since | madridDateTime }}</p>
+          <div>
+            <p class="name">{{ resource.name }}</p>
+            <p class="meta">
+              {{ resource.typeName }}
+              @if (resource.zoneName) {
+                · Parque: {{ resource.zoneName }}
+              }
+            </p>
+            <p class="meta">Desde {{ resource.since | madridDateTime }}</p>
+          </div>
+          @if (releasable()) {
+            <button matButton="outlined" type="button" (click)="release.emit(resource)">
+              Liberar <span class="visually-hidden">{{ resource.resourceId }}</span>
+            </button>
+          }
         </li>
       }
     </ul>
