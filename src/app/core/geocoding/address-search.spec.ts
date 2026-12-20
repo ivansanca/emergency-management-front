@@ -19,6 +19,7 @@ const STREET = {
   type: 'callejero',
   address: 'CALLE ALTA, Santander',
   province: 'Cantabria',
+  muni: 'Santander',
   lat: 0,
   lng: 0,
 };
@@ -51,6 +52,7 @@ describe('AddressSearch', () => {
         id: '06.39.075_390750004265',
         type: 'portal',
         address: 'CALLE ALTA 10, Santander',
+        muni: 'Santander',
         lat: 43.4603,
         lng: -3.811,
       },
@@ -63,6 +65,8 @@ describe('AddressSearch', () => {
         type: 'portal',
         label: 'CALLE ALTA 10, Santander',
         point: { latitude: 43.4603, longitude: -3.811 },
+        // Only a doorway brings its municipality: a building is in one.
+        doorwayMunicipality: 'Santander',
       },
     ]);
   });
@@ -155,6 +159,7 @@ describe('AddressSearch', () => {
       ).toEqual({
         label: 'POBLADO VALLE 70, Valle (Cabuérniga)',
         point: { latitude: 43.22657, longitude: -4.30152 },
+        doorwayMunicipality: 'Cabuérniga',
       });
     });
 
@@ -171,6 +176,8 @@ describe('AddressSearch', () => {
       });
 
       expect(found?.label).toBe('CA-283 A, Mazcuerras');
+      // Not said to be a doorway: its municipality is not given.
+      expect(found?.doorwayMunicipality).toBeUndefined();
     });
 
     it('gives nothing when CartoCiudad has no doorway near (204) or an incomplete one', async () => {

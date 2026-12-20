@@ -189,6 +189,12 @@ legend {
   display: none;
 }
 
+// After the address, the map or the coordinates, as one more field of the point.
+.point-zone {
+  max-width: 28rem;
+  margin-top: 1rem;
+}
+
 .attribution {
   margin: 0.25rem 0 0;
   color: #56615d;

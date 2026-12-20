@@ -39,9 +39,46 @@ export const ADDRESS_AT_METERS = 100;
 /** Up to this distance an address still says where the point is, as «Cerca de». */
 export const ADDRESS_NEAR_METERS = 500;
 
-/** The address chosen in the list, at its own point. */
-export function chosenAddress(label: string, point: GeoPoint): ChosenAddress {
-  return { label, point, anchor: { label, point }, reference: { kind: 'at', label } };
+/** The address chosen in the list, at its own point; a doorway brings its municipality. */
+export function chosenAddress(
+  label: string,
+  point: GeoPoint,
+  doorwayMunicipality?: string,
+): ChosenAddress {
+  const anchor: PointAddress = doorwayMunicipality
+    ? { label, point, doorwayMunicipality }
+    : { label, point };
+  return { label, point, anchor, reference: { kind: 'at', label } };
+}
+
+/**
+ * The types whose municipality the console proposes from the nearest
+ * doorway: a building on fire is that doorway, in its municipality. Not a
+ * forest fire, whose nearest doorway can be across the boundary.
+ */
+const ZONE_FROM_DOORWAY_TYPES: ReadonlySet<string> = new Set(['STRUCTURE_FIRE']);
+
+/**
+ * The municipality the console proposes for a point, as CartoCiudad names
+ * it: the one of the nearest doorway when the type allows it and the doorway
+ * is at the point (ADDRESS_AT_METERS, as for «Dirección»). Undefined otherwise.
+ */
+export function doorwayZoneName(
+  type: string,
+  point: GeoPoint | undefined,
+  doorway: PointAddress | undefined,
+): string | undefined {
+  if (!ZONE_FROM_DOORWAY_TYPES.has(type) || !point || !doorway?.doorwayMunicipality) {
+    return undefined;
+  }
+  return distanceMeters(point, doorway.point) <= ADDRESS_AT_METERS
+    ? doorway.doorwayMunicipality
+    : undefined;
+}
+
+/** Whether the console proposes a municipality for this type, so it asks for the doorway. */
+export function proposesZone(type: string): boolean {
+  return ZONE_FROM_DOORWAY_TYPES.has(type);
 }
 
 /**
@@ -89,6 +126,12 @@ export interface ReportModel {
   readonly severity: string;
   readonly location: LocationMode;
   readonly zoneName: string;
+  /**
+   * The municipality of a point (address, map or coordinates), optional: sent
+   * with the point so that the core does not take the one whose capital is
+   * closest, which near a boundary can be the next one.
+   */
+  readonly pointZoneName: string;
   /** What is written in the address field. */
   readonly address: string;
   /** The address chosen in the list; it counts while the field still says it. */
@@ -107,6 +150,7 @@ export const EMPTY_REPORT: ReportModel = {
   severity: '',
   location: 'zone',
   zoneName: '',
+  pointZoneName: '',
   address: '',
   chosenAddress: null,
   mapPoint: null,
@@ -150,17 +194,19 @@ export function reportSchema(context: ReportRulesContext) {
       ({ valueOf }) => valueOf(path.location) === 'zone',
       (zonePath) => {
         required(zonePath.zoneName, { message: 'Escribe el municipio y elígelo de la lista.' });
-        validate(zonePath.zoneName, ({ value }) => {
-          if (!value().trim() || context.zoneCodeOf(value())) {
-            return undefined;
-          }
-          return context.zonesLoaded()
-            ? { kind: 'unknownZone', message: 'Elige un municipio de la lista.' }
-            : {
-                kind: 'zonesUnavailable',
-                message: 'No se han podido cargar los municipios: indica las coordenadas.',
-              };
-        });
+        validate(zonePath.zoneName, ({ value }) =>
+          zoneError(value(), context, 'indica las coordenadas'),
+        );
+      },
+    );
+
+    applyWhen(
+      path,
+      ({ valueOf }) => valueOf(path.location) !== 'zone',
+      (pointPath) => {
+        validate(pointPath.pointZoneName, ({ value }) =>
+          zoneError(value(), context, 'deja el municipio vacío'),
+        );
       },
     );
 
@@ -238,6 +284,19 @@ export function reportSchema(context: ReportRulesContext) {
   });
 }
 
+/** A municipality written that is not one of the list; empty is for required. */
+function zoneError(text: string, context: ReportRulesContext, otherwise: string) {
+  if (!text.trim() || context.zoneCodeOf(text)) {
+    return undefined;
+  }
+  return context.zonesLoaded()
+    ? { kind: 'unknownZone', message: 'Elige un municipio de la lista.' }
+    : {
+        kind: 'zonesUnavailable',
+        message: `No se han podido cargar los municipios: ${otherwise}.`,
+      };
+}
+
 interface CoordinateLimits {
   readonly name: string;
   readonly example: string;
@@ -312,17 +371,24 @@ export function parseDecimal(text: string): number | undefined {
   return Number(normalized);
 }
 
-/** The request of the core for a valid report: only the place of the chosen option. */
+/**
+ * The request of the core for a valid report: only the place of the chosen
+ * option. A point goes with its municipality when there is one: the core
+ * takes the municipality from the code and measures from the point.
+ */
 export function toReport(
   id: string,
   model: ReportModel,
   zoneCodeOf: (name: string) => string | undefined,
 ): NewIncidentReport {
+  const pointZone = model.pointZoneName.trim() ? zoneCodeOf(model.pointZoneName) : undefined;
   return {
     id,
     type: model.type,
     severity: Number(model.severity),
-    ...(model.location === 'zone' ? { zoneCode: zoneCodeOf(model.zoneName) } : coordinates(model)),
+    ...(model.location === 'zone'
+      ? { zoneCode: zoneCodeOf(model.zoneName) }
+      : { ...(pointZone ? { zoneCode: pointZone } : {}), ...coordinates(model) }),
     description: description(model),
     occurredAt: madridInstant(model.occurredAt)?.toISOString(),
   };
@@ -371,12 +437,12 @@ const LOCATION_FIELD = {
 export function fieldOfDetail(
   detail: string,
   location: LocationMode,
-): 'severity' | 'zoneName' | 'address' | 'mapPoint' | 'latitude' | undefined {
+): 'severity' | 'zoneName' | 'pointZoneName' | 'address' | 'mapPoint' | 'latitude' | undefined {
   if (location !== 'zone' && /coordenadas|latitud|longitud/i.test(detail)) {
     return LOCATION_FIELD[location];
   }
-  if (location === 'zone' && /zona|municipio|ubicación desconocida/i.test(detail)) {
-    return 'zoneName';
+  if (/zona|municipio|ubicación desconocida/i.test(detail)) {
+    return location === 'zone' ? 'zoneName' : 'pointZoneName';
   }
   if (/gravedad|regla activa/i.test(detail)) {
     return 'severity';

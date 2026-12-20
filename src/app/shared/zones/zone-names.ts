@@ -30,3 +30,23 @@ export function zoneNamed(zones: readonly ZoneSummary[], name: string): ZoneSumm
   const key = zoneKey(name);
   return key ? zones.find((zone) => zoneKey(zone.name ?? '') === key) : undefined;
 }
+
+/** «Corrales de Buelna, Los» or «Corrales de Buelna (Los)», as the INE writes the article. */
+const ARTICLE_AFTER = /^(.+?)(?:,\s*|\s*\()(el|la|los|las)\)?$/i;
+
+/**
+ * The municipality of a name given by another service, such as CartoCiudad:
+ * as the list writes it or with the article at the end. CartoCiudad writes
+ * the 102 of Cantabria as the core does; the article at the end is for a
+ * name written as the INE does. Undefined if no municipality is so named.
+ */
+export function zoneOfPlaceName(
+  zones: readonly ZoneSummary[],
+  name: string,
+): ZoneSummary | undefined {
+  const article = ARTICLE_AFTER.exec(name.trim());
+  return (
+    zoneNamed(zones, name) ??
+    (article ? zoneNamed(zones, `${article[2]} ${article[1]}`) : undefined)
+  );
+}
