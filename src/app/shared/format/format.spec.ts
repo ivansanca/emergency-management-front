@@ -1,10 +1,12 @@
 import {
   formatDateTime,
+  formatDateTimeWithYear,
   formatDistance,
   formatKilometers,
   formatMinutes,
   formatRelativeTime,
   formatTime,
+  madridDay,
   madridInstant,
 } from './format';
 
@@ -125,6 +127,40 @@ describe('format', () => {
     it('gives nothing for an empty or malformed value', () => {
       expect(madridInstant('')).toBeUndefined();
       expect(madridInstant('27/11/2026 14:05')).toBeUndefined();
+    });
+  });
+
+  describe('formatDateTimeWithYear', () => {
+    it('gives the date with its year and the hour in Madrid', () => {
+      expect(formatDateTimeWithYear('2025-12-31T23:30:00Z')).toBe('1 ene 2026, 00:30');
+      expect(formatDateTimeWithYear('2026-11-27T13:53:00Z')).toBe('27 nov 2026, 14:53');
+    });
+
+    it('gives nothing for a missing or invalid instant', () => {
+      expect(formatDateTimeWithYear(undefined)).toBe('');
+      expect(formatDateTimeWithYear('mañana')).toBe('');
+    });
+  });
+
+  describe('madridDay', () => {
+    it('goes from midnight to midnight in Madrid', () => {
+      const day = madridDay('2026-11-27')!;
+
+      expect(day.start.toISOString()).toBe('2026-11-26T23:00:00.000Z');
+      expect(day.end.toISOString()).toBe('2026-11-27T22:59:59.999Z');
+    });
+
+    it('has 23 hours on the day summer time starts', () => {
+      const day = madridDay('2026-03-29')!;
+
+      expect(day.start.toISOString()).toBe('2026-03-28T23:00:00.000Z');
+      expect(day.end.toISOString()).toBe('2026-03-29T21:59:59.999Z');
+    });
+
+    it('is not there for an empty, malformed or impossible date', () => {
+      expect(madridDay('')).toBeUndefined();
+      expect(madridDay('27/11/2026')).toBeUndefined();
+      expect(madridDay('2026-02-30')).toBeUndefined();
     });
   });
 });

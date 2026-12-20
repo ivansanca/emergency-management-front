@@ -20,6 +20,11 @@ export class SeverityPlate {
   readonly severity = input.required<number>();
   /** Smaller, for lists and cards: the description is still there. */
   readonly compact = input(false, { transform: booleanAttribute });
+  /**
+   * Only the plate on screen, for a column of plates. The description stays
+   * for screen readers: the severity is never the number alone.
+   */
+  readonly plateOnly = input(false, { transform: booleanAttribute });
 
   protected readonly text = computed(() => this.catalog.severity(this.type(), this.severity()));
   protected readonly tone = computed(() =>

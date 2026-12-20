@@ -1,0 +1,156 @@
+<header class="header">
+  <div class="heading">
+    <h1>Recursos</h1>
+    <button matButton="filled" type="button" (click)="openNewResourceDialog()">
+      Nuevo recurso
+    </button>
+  </div>
+  <dl class="counters" aria-label="Recursos según el tipo y el municipio elegidos">
+    <div class="counter">
+      <dt>Total</dt>
+      <dd>{{ loaded() ? counts().total : '–' }}</dd>
+    </div>
+    <div class="counter">
+      <dt>Disponibles</dt>
+      <dd>{{ loaded() ? counts().available : '–' }}</dd>
+    </div>
+    <div class="counter">
+      <dt>Asignados</dt>
+      <dd>{{ loaded() ? counts().assigned : '–' }}</dd>
+    </div>
+    @if (loaded() && counts().outOfService > 0) {
+      <div class="counter">
+        <dt>Fuera de servicio</dt>
+        <dd>{{ counts().outOfService }}</dd>
+      </div>
+    }
+  </dl>
+</header>
+
+<p class="notice" role="status">{{ notice() }}</p>
+
+<div class="filters" role="group" aria-label="Filtros">
+  <div class="filter">
+    <label for="resources-type">Tipo de recurso</label>
+    <select id="resources-type" (change)="changeFilter('type', $event)">
+      <option value="" [selected]="!query().type">Todos</option>
+      @for (option of types(); track option.code) {
+        <option [value]="option.code" [selected]="option.code === query().type">
+          {{ option.name }}
+        </option>
+      }
+    </select>
+  </div>
+  <em-zone-filter
+    inputId="resources-zone"
+    label="Municipio del parque"
+    [zoneCode]="query().zone"
+    (zoneCodeChange)="filterBy('zone', $event)"
+  />
+  <div class="filter">
+    <label for="resources-availability">Disponibilidad</label>
+    <select id="resources-availability" (change)="changeFilter('availability', $event)">
+      <option value="" [selected]="!query().availability">Todos</option>
+      @for (option of statuses; track option.status) {
+        <option [value]="option.status" [selected]="option.status === query().availability">
+          {{ option.name }}
+        </option>
+      }
+    </select>
+  </div>
+  @if (filtered()) {
+    <button matButton type="button" class="clear" (click)="clearFilters()">Quitar filtros</button>
+  }
+</div>
+
+<section class="list" aria-labelledby="resources-title">
+  <h2 id="resources-title">
+    Resultados
+    @if (loaded()) {
+      <span class="count"
+        >({{ shownCount() }} {{ shownCount() === 1 ? 'recurso' : 'recursos' }})</span
+      >
+    }
+  </h2>
+
+  @if (loaded()) {
+    @if (shownCount() > 0) {
+      <div class="table-scroll">
+        <table
+          mat-table
+          matSort
+          class="resources"
+          aria-labelledby="resources-title"
+          [dataSource]="pageView().rows"
+          [matSortActive]="query().sort.column"
+          [matSortDirection]="query().sort.direction"
+          (matSortChange)="changeSort($event)"
+        >
+          <ng-container matColumnDef="code">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">Código</th>
+            <td mat-cell *matCellDef="let row" class="code">{{ row.code }}</td>
+          </ng-container>
+          <ng-container matColumnDef="name">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">Nombre</th>
+            <td mat-cell *matCellDef="let row">{{ row.name }}</td>
+          </ng-container>
+          <ng-container matColumnDef="type">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">Tipo</th>
+            <td mat-cell *matCellDef="let row">{{ row.type }}</td>
+          </ng-container>
+          <ng-container matColumnDef="aerial">
+            <th mat-header-cell *matHeaderCellDef scope="col">Aéreo</th>
+            <td mat-cell *matCellDef="let row">{{ row.aerial ? 'Sí' : 'No' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="zone">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">
+              Municipio del parque
+            </th>
+            <td mat-cell *matCellDef="let row">{{ row.zone }}</td>
+          </ng-container>
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">Estado</th>
+            <td mat-cell *matCellDef="let row">
+              <span class="status" [attr.data-status]="row.status">
+                {{ statusLabel(row.status) }}
+                @if (row.status === 'assigned') {
+                  a
+                  <a [routerLink]="['/incidentes', row.incidentId]">
+                    {{ row.incidentTitle ?? 'un incidente' }}
+                  </a>
+                }
+              </span>
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="columns"></tr>
+          <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        </table>
+      </div>
+      @if (loading()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Actualizando los recursos" />
+      }
+      <mat-paginator
+        [length]="shownCount()"
+        [pageIndex]="pageView().page"
+        [pageSize]="query().size"
+        [pageSizeOptions]="pageSizes"
+        [showFirstLastButtons]="true"
+        aria-label="Páginas de recursos"
+        (page)="changePage($event)"
+      />
+    } @else if (filtered()) {
+      <div class="empty">
+        <p>Ningún recurso coincide con los filtros.</p>
+        <button matButton="outlined" type="button" (click)="clearFilters()">Quitar filtros</button>
+      </div>
+    } @else {
+      <p class="empty">No hay recursos.</p>
+    }
+  } @else if (failed()) {
+    <p class="empty">No se han podido cargar los recursos.</p>
+  } @else {
+    <p role="status">Cargando los recursos…</p>
+    <mat-progress-bar mode="indeterminate" aria-label="Cargando los recursos" />
+  }
+</section>

@@ -21,8 +21,8 @@ import {
   toDetection,
   toReport,
   validCoordinates,
-  zoneKey,
 } from './report-form';
+import { zoneKey } from '../../../shared/zones/zone-names';
 
 const NOW = Date.parse('2026-11-27T14:00:00Z');
 const ZONE_CODES = new Map([[zoneKey('Cabuérniga'), '39014']]);

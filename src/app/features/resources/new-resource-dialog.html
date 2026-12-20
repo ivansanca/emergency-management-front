@@ -1,0 +1,110 @@
+<h2 mat-dialog-title>Nuevo recurso</h2>
+
+<form novalidate (submit)="save($event)">
+  <mat-dialog-content>
+    <fieldset [disabled]="sending()">
+      <legend class="visually-hidden">Datos del recurso</legend>
+
+      <div class="field">
+        <label for="resource-id">Código</label>
+        <input
+          id="resource-id"
+          type="text"
+          autocomplete="off"
+          [formField]="resourceForm.id"
+          [attr.aria-invalid]="errorOf(resourceForm.id) ? true : null"
+          [attr.aria-describedby]="
+            errorOf(resourceForm.id) ? 'resource-id-hint resource-id-error' : 'resource-id-hint'
+          "
+        />
+        <p id="resource-id-hint" class="hint">Único para cada recurso, como BRP-22.</p>
+        @if (errorOf(resourceForm.id); as error) {
+          <p id="resource-id-error" class="field-error">{{ error }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="resource-name">Nombre</label>
+        <input
+          id="resource-name"
+          type="text"
+          autocomplete="off"
+          [formField]="resourceForm.name"
+          [attr.aria-invalid]="errorOf(resourceForm.name) ? true : null"
+          [attr.aria-describedby]="errorOf(resourceForm.name) ? 'resource-name-error' : null"
+        />
+        @if (errorOf(resourceForm.name); as error) {
+          <p id="resource-name-error" class="field-error">{{ error }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="resource-type">Tipo</label>
+        <select
+          id="resource-type"
+          [formField]="resourceForm.type"
+          [attr.aria-invalid]="errorOf(resourceForm.type) ? true : null"
+          [attr.aria-describedby]="errorOf(resourceForm.type) ? 'resource-type-error' : null"
+        >
+          <option value="">Elige un tipo</option>
+          @for (type of types(); track type.code) {
+            <option [value]="type.code">{{ type.name }}{{ type.aerial ? ' (aéreo)' : '' }}</option>
+          }
+        </select>
+        @if (errorOf(resourceForm.type); as error) {
+          <p id="resource-type-error" class="field-error">{{ error }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="resource-zone">Municipio del parque</label>
+        <input
+          id="resource-zone"
+          type="text"
+          autocomplete="off"
+          [formField]="resourceForm.zoneName"
+          [matAutocomplete]="zoneOptions"
+          [attr.aria-invalid]="errorOf(resourceForm.zoneName) ? true : null"
+          [attr.aria-describedby]="
+            errorOf(resourceForm.zoneName)
+              ? 'resource-zone-hint resource-zone-error'
+              : 'resource-zone-hint'
+          "
+        />
+        <mat-autocomplete #zoneOptions="matAutocomplete">
+          @for (zone of zoneSuggestions(); track zone.ineCode) {
+            <mat-option [value]="zone.name">{{ zone.name }}</mat-option>
+          }
+        </mat-autocomplete>
+        <p id="resource-zone-hint" class="hint">Escribe parte del nombre y elígelo de la lista.</p>
+        @if (errorOf(resourceForm.zoneName); as error) {
+          <p id="resource-zone-error" class="field-error">{{ error }}</p>
+        }
+      </div>
+
+      <div class="check">
+        <input
+          id="resource-available"
+          type="checkbox"
+          aria-describedby="resource-available-hint"
+          [formField]="resourceForm.available"
+        />
+        <label for="resource-available">Disponible</label>
+        <p id="resource-available-hint" class="hint">
+          Desmárcalo si entra fuera de servicio: no se propondrá para ningún incidente.
+        </p>
+      </div>
+    </fieldset>
+
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button matButton type="button" mat-dialog-close [disabled]="sending()">Cancelar</button>
+    <button matButton="filled" type="submit" [disabled]="sending()">
+      {{ sending() ? 'Dando de alta…' : 'Dar de alta' }}
+    </button>
+  </mat-dialog-actions>
+</form>

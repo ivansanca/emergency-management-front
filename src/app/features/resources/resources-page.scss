@@ -1,0 +1,209 @@
+:host {
+  display: block;
+  max-width: 110rem;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  align-items: center;
+
+  h1 {
+    margin: 0;
+  }
+}
+
+.counters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.counter {
+  min-width: 8rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--em-line);
+  border-radius: 8px;
+  background-color: #ffffff;
+
+  dt {
+    font-size: 0.875rem;
+    color: #56615d;
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--em-font-heading);
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+}
+
+.notice:empty {
+  display: none;
+}
+
+.notice {
+  margin: 1rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--em-pine);
+  background-color: #e8f1ee;
+  font-weight: 600;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: flex-start;
+  margin: 1.25rem 0 1rem;
+}
+
+.filter {
+  display: grid;
+  gap: 0.25rem;
+
+  label {
+    font-weight: 600;
+  }
+
+  select {
+    min-width: 13rem;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid #56615d;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: var(--em-ink);
+    font: inherit;
+  }
+}
+
+.clear {
+  align-self: flex-end;
+}
+
+.list h2 {
+  font-size: 1.375rem;
+
+  .count {
+    font-weight: 400;
+  }
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--em-line);
+  border-radius: 8px;
+  background-color: #ffffff;
+}
+
+// Fixed widths: the columns do not move when the order or the page changes.
+// A text that does not fit goes on to the next line, and the row grows.
+.resources {
+  width: 100%;
+  min-width: 56rem;
+  table-layout: fixed;
+
+  th,
+  td {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  th {
+    color: var(--em-ink);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+
+  td {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .mat-column-code {
+    width: 12%;
+  }
+
+  .mat-column-name {
+    width: 26%;
+  }
+
+  .mat-column-type {
+    width: 17%;
+  }
+
+  .mat-column-aerial {
+    width: 8%;
+  }
+
+  .mat-column-zone {
+    width: 16%;
+  }
+
+  .mat-column-status {
+    width: 21%;
+  }
+
+  .code {
+    font-family: var(--em-font-heading);
+    font-weight: 600;
+  }
+}
+
+// The text says the state; the mark before it only helps to scan the column.
+.status {
+  &::before {
+    display: inline-block;
+    width: 0.625rem;
+    height: 0.625rem;
+    margin-right: 0.5rem;
+    border: 2px solid currentcolor;
+    border-radius: 50%;
+    content: '';
+  }
+
+  &[data-status='available']::before {
+    background-color: var(--em-pine);
+    border-color: var(--em-pine);
+  }
+
+  &[data-status='assigned'] {
+    font-weight: 600;
+
+    &::before {
+      border-color: var(--em-severity-orange);
+      background-color: var(--em-severity-orange);
+      border-radius: 2px;
+    }
+  }
+
+  // An empty ring: neither on duty nor available.
+  &[data-status='outOfService'] {
+    color: #56615d;
+  }
+}
+
+.empty {
+  margin: 1rem 0;
+
+  p {
+    margin: 0 0 0.75rem;
+  }
+}
+
+mat-paginator {
+  background: transparent;
+}

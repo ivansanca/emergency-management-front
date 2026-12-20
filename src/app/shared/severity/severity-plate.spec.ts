@@ -16,10 +16,11 @@ describe('SeverityPlate', () => {
     });
   });
 
-  async function render(type: string, severity: number) {
+  async function render(type: string, severity: number, plateOnly = false) {
     const fixture = TestBed.createComponent(SeverityPlate);
     fixture.componentRef.setInput('type', type);
     fixture.componentRef.setInput('severity', severity);
+    fixture.componentRef.setInput('plateOnly', plateOnly);
     TestBed.tick();
     const httpTesting = TestBed.inject(HttpTestingController);
     httpTesting.expectOne('/api/incident-types').flush(INCIDENT_TYPES);
@@ -29,8 +30,17 @@ describe('SeverityPlate', () => {
     return {
       plate: element.querySelector('.plate') as HTMLElement,
       description: element.querySelector('.description')?.textContent?.trim(),
+      hidden: element.querySelector('.description')?.classList.contains('visually-hidden'),
     };
   }
+
+  it('can show only the plate, and keep the description for screen readers', async () => {
+    const { plate, description, hidden } = await render('FOREST_FIRE', 2, true);
+
+    expect(plate.textContent?.trim()).toBe('IGP 2');
+    expect(description).toBe('Amenaza seria a núcleos de población.');
+    expect(hidden).toBe(true);
+  });
 
   it('shows the scale and number on the colour of the level, with its description', async () => {
     const { plate, description } = await render('FOREST_FIRE', 2);

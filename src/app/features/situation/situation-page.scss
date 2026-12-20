@@ -43,6 +43,30 @@
     line-height: 1.1;
   }
 
+  // The whole counter takes to the list; the link is its name.
+  &.linked {
+    position: relative;
+
+    a {
+      color: inherit;
+
+      &::after {
+        position: absolute;
+        inset: 0;
+        border-radius: 8px;
+        content: '';
+      }
+    }
+
+    &:hover {
+      border-color: var(--em-pine);
+
+      a {
+        color: var(--em-pine);
+      }
+    }
+  }
+
   // Not by colour alone: the text of the counter already says what it counts.
   &.alert {
     border-color: var(--em-severity-red);

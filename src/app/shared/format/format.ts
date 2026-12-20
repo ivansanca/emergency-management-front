@@ -23,6 +23,17 @@ const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, {
   hourCycle: 'h23',
 });
 
+// The list of incidents goes back in time: there the year is needed.
+const dateTimeWithYearFormat = new Intl.DateTimeFormat(LOCALE, {
+  timeZone: TIME_ZONE,
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 const decimalFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 
 /** Every field of a date and time in Madrid, to know its offset from UTC at an instant. */
@@ -63,6 +74,21 @@ export function formatDateTime(value: InstantInput): string {
       .map((part) => [part.type, part.value.replace(/\.$/, '')]),
   );
   return `${parts['weekday']} ${parts['day']} ${parts['month']}, ${parts['hour']}:${parts['minute']}`;
+}
+
+/** «27 nov 2026, 14:53». Empty for a missing or invalid instant. */
+export function formatDateTimeWithYear(value: InstantInput): string {
+  const date = toDate(value);
+  if (!date) {
+    return '';
+  }
+  const parts = Object.fromEntries(
+    dateTimeWithYearFormat
+      .formatToParts(date)
+      .filter((part) => part.type !== 'literal')
+      .map((part) => [part.type, part.value.replace(/\.$/, '')]),
+  );
+  return `${parts['day']} ${parts['month']} ${parts['year']}, ${parts['hour']}:${parts['minute']}`;
 }
 
 /**
@@ -125,6 +151,27 @@ export function madridInstant(local: string): Date | undefined {
   const guess = wallClock - madridOffset(wallClock);
   const instant = wallClock - madridOffset(guess);
   return new Date(instant);
+}
+
+/**
+ * The first and the last instant of a day in Madrid, as a date input gives it
+ * («2026-11-27»). Undefined for an empty, malformed or impossible date.
+ */
+export function madridDay(date: string): { start: Date; end: Date } | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
+  if (!match) {
+    return undefined;
+  }
+  const [year, month, day] = match.slice(1).map(Number);
+  const noon = new Date(Date.UTC(year, month - 1, day, 12));
+  if (noon.getUTCFullYear() !== year || noon.getUTCMonth() !== month - 1) {
+    return undefined;
+  }
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  const start = madridInstant(`${match[0]}T00:00`)!;
+  // Days of 23 or 25 hours when summer time starts or ends: the next midnight says where it ends.
+  const end = madridInstant(`${next.toISOString().slice(0, 10)}T00:00`)!;
+  return { start, end: new Date(end.getTime() - 1) };
 }
 
 /** Milliseconds Madrid is ahead of UTC at an instant: one hour in winter, two in summer. */

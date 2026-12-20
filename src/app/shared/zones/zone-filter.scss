@@ -1,0 +1,36 @@
+:host {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+}
+
+label {
+  font-weight: 600;
+}
+
+input {
+  min-width: 13rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid #56615d;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: var(--em-ink);
+  font: inherit;
+
+  &::placeholder {
+    color: #56615d;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--mat-sys-error);
+    border-width: 2px;
+  }
+}
+
+.error {
+  max-width: 13rem;
+  margin: 0;
+  color: var(--mat-sys-error);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
