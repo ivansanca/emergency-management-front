@@ -146,9 +146,23 @@ En [`features/incidents/incident-detail`](src/app/features/incidents/incident-de
   por necesidad, con su nombre montado desde el catálogo («Autobomba forestal
   o rural»), los asignados sobre los pedidos, los recursos propuestos por
   tiempo de llegada y su ruta desde el parque, y «Asignar». Si faltan más
-  recursos de los que se proponen, lo dice.
+  recursos de los que se proponen, lo dice. Si la recomendación trae `surplus`
+  (asignados que la regla ya no cuenta, sobre todo tras bajar la gravedad),
+  encima de las necesidades sale «Sobran N recursos» con cada uno, su tipo
+  («Tipo desconocido» si no tiene) y «Liberar». El nombre del recurso no viene
+  en `surplus`: sale de las asignaciones del detalle.
 - **Columna lateral** (`IncidentSidebar`): los recursos asignados ahora, con su
-  parque, y el historial de detecciones, asignaciones y liberaciones.
+  parque y «Liberar» mientras el incidente está abierto, y el historial de
+  detecciones, asignaciones y liberaciones.
+
+«Liberar» abre `ReleaseResourceDialog`, que pide confirmación con el tipo y el
+recurso y llama a `POST /api/incidents/{id}/assignments/{resourceId}/release`.
+Con 200, la pantalla pone la recomendación de la respuesta (que propone un
+sustituto si el recurso cubría una necesidad) sin volver a pedirla y recarga el
+detalle y los recursos asignados. Con 404 o 409 (incidente cerrado, recurso que
+ya no está asignado) el diálogo se cierra, la pantalla muestra el motivo del
+núcleo y recarga todo, porque otro operador puede haber cambiado algo. Con el
+núcleo caído, el diálogo sigue abierto para reintentar.
 
 La pantalla vuelve a pedir el detalle, la recomendación y los recursos
 asignados cada 30 s y después de cada acción. Si una recarga falla, sigue
@@ -399,13 +413,13 @@ Uno por área, en `src/app/core/api`. Las lecturas son `httpResource` (signals)
 que siguen a sus parámetros; las órdenes, `HttpClient`. Todas las rutas son
 relativas (`/api/...`) y pasan por el proxy.
 
-| Servicio             | Lecturas                                                                  | Órdenes                                                                                            |
-| -------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `IncidentsApi`       | `list` (página con filtros), `allIncidents` (todas las páginas), `detail` | `create` (con `confirmNew`), `whenRegistered`, `addDetection`, `assign`, `changeSeverity`, `close` |
-| `RecommendationsApi` | `forIncident` (con `needs`)                                               |                                                                                                    |
-| `ResourcesApi`       | `list` (con filtros)                                                      | `create`                                                                                           |
-| `ZonesApi`           | `list`                                                                    |                                                                                                    |
-| `CatalogApi`         | `incidentTypes`, `resourceTypes` (a través de `Catalog`)                  |                                                                                                    |
+| Servicio             | Lecturas                                                                  | Órdenes                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `IncidentsApi`       | `list` (página con filtros), `allIncidents` (todas las páginas), `detail` | `create` (con `confirmNew`), `whenRegistered`, `addDetection`, `assign`, `release`, `changeSeverity`, `close` |
+| `RecommendationsApi` | `forIncident` (con `needs`)                                               |                                                                                                               |
+| `ResourcesApi`       | `list` (con filtros)                                                      | `create`                                                                                                      |
+| `ZonesApi`           | `list`                                                                    |                                                                                                               |
+| `CatalogApi`         | `incidentTypes`, `resourceTypes` (a través de `Catalog`)                  |                                                                                                               |
 
 El id de un aviso lo crea la consola (`newId`, un UUID) antes del primer envío
 y lo mantiene en los reintentos y en la confirmación: el núcleo no registra dos

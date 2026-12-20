@@ -2,6 +2,32 @@
   <p class="rule"><span class="rule-label">Regla aplicada:</span> {{ ruleName() }}</p>
 }
 
+@if (surplus().length > 0) {
+  <section class="surplus" aria-labelledby="surplus-title">
+    <h3 id="surplus-title">{{ surplusTitle() }}</h3>
+    <ul class="surplus-list">
+      @for (resource of surplus(); track resource.resourceId) {
+        <li class="surplus-item">
+          <div class="info">
+            <p class="name">
+              <span class="code">{{ resource.resourceId }}</span> {{ resource.name }}
+            </p>
+            <p class="meta">
+              {{ resource.typeName }}
+              @if (resource.assignedAt) {
+                · Asignado desde {{ resource.assignedAt | madridDateTime }}
+              }
+            </p>
+          </div>
+          <button matButton="outlined" type="button" (click)="release.emit(resource)">
+            Liberar <span class="visually-hidden">{{ resource.resourceId }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
 @if (needs().length === 0) {
   <p class="empty">
     No hay recursos que recomendar: ninguna regla activa cubre este tipo de incidente y gravedad.

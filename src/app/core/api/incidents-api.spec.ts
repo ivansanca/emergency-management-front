@@ -375,5 +375,40 @@ describe('IncidentsApi', () => {
 
       expect((await response).releasedResources).toBe(2);
     });
+
+    it('releases one resource, escaping its id', async () => {
+      const response = firstValueFrom(api.release('INC-1', 'BRP 21'));
+
+      const request = httpTesting.expectOne('/api/incidents/INC-1/assignments/BRP%2021/release');
+      expect(request.request.method).toBe('POST');
+      expect(request.request.body).toBeNull();
+      request.flush({
+        incidentId: 'INC-1',
+        resourceId: 'BRP 21',
+        releasedAt: '2026-11-27T14:00:00Z',
+        recommendation: { needs: [], surplus: [] },
+      });
+
+      expect((await response).releasedAt).toBe('2026-11-27T14:00:00Z');
+    });
+
+    it('returns a resource that is no longer assigned to the caller as a conflict', async () => {
+      const failure = firstValueFrom(api.release('INC-1', 'BRP-21')).then(
+        () => undefined,
+        (error: unknown) => apiProblemOf(error),
+      );
+
+      httpTesting
+        .expectOne('/api/incidents/INC-1/assignments/BRP-21/release')
+        .flush(
+          { status: 409, detail: 'El recurso BRP-21 no está asignado al incidente INC-1' },
+          { status: 409, statusText: 'Conflict' },
+        );
+
+      expect(await failure).toMatchObject({
+        kind: 'conflict',
+        detail: 'El recurso BRP-21 no está asignado al incidente INC-1',
+      });
+    });
   });
 });

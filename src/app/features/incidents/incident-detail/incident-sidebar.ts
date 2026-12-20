@@ -1,9 +1,11 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import type { IncidentDetail, ResourceSummary } from '../../../core/api/generated/api';
 import { Catalog } from '../../../core/catalog/catalog';
 import { incidentSourceLabel } from '../../../core/catalog/fixed-labels';
 import { MadridDateTimePipe } from '../../../shared/format/format-pipes';
 import { HistoryKind, incidentHistory } from './incident-texts';
+import { ReleaseTarget } from './release-resource-dialog';
 
 const HISTORY_TITLES: Readonly<Record<HistoryKind, string>> = {
   detection: 'Detección',
@@ -14,7 +16,7 @@ const HISTORY_TITLES: Readonly<Record<HistoryKind, string>> = {
 /** What the incident has now and what has happened to it. */
 @Component({
   selector: 'em-incident-sidebar',
-  imports: [MadridDateTimePipe],
+  imports: [MadridDateTimePipe, MatButton],
   templateUrl: './incident-sidebar.html',
   styleUrl: './incident-sidebar.scss',
 })
@@ -27,6 +29,11 @@ export class IncidentSidebar {
    * not carry the station of the resource.
    */
   readonly assignedResources = input<readonly ResourceSummary[]>([]);
+  /** Whether the resources assigned now can be released: only while the incident is open. */
+  readonly releasable = input(false);
+
+  /** The operator wants to release a resource assigned now. */
+  readonly release = output<ReleaseTarget>();
 
   protected readonly assignedNow = computed(() => {
     const stations = new Map(
@@ -35,8 +42,8 @@ export class IncidentSidebar {
     return (this.detail().assignments ?? [])
       .filter((assignment) => !assignment.releasedAt)
       .map((assignment) => ({
-        id: assignment.resourceId,
-        name: assignment.resourceName,
+        resourceId: assignment.resourceId ?? '',
+        name: assignment.resourceName ?? '',
         typeName: this.catalog.resourceTypeName(assignment.resourceType),
         zoneName: stations.get(assignment.resourceId),
         since: assignment.assignedAt,

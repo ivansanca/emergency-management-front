@@ -100,6 +100,11 @@ export function closedText(releasedResources: number | undefined): string {
     : `Incidente cerrado. Se han liberado ${releasedResources} recursos.`;
 }
 
+/** Heading of the resources left over in a recommendation. */
+export function surplusTitle(count: number): string {
+  return count === 1 ? 'Sobra 1 recurso' : `Sobran ${count} recursos`;
+}
+
 function lowerFirst(text: string): string {
   return text.charAt(0).toLocaleLowerCase('es') + text.slice(1);
 }

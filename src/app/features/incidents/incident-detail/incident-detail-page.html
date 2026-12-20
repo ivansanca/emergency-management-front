@@ -12,6 +12,7 @@
   />
 
   <p class="notice" role="status">{{ notice() }}</p>
+  <p class="failure" role="alert">{{ failure() }}</p>
 
   <div class="columns">
     <section class="recommendation" aria-labelledby="recommendation-title">
@@ -23,7 +24,9 @@
           [incidentId]="id()"
           [decision]="recommendation"
           [incidentZone]="view.incident.zoneName"
+          [assignments]="view.detail.assignments ?? []"
           (changed)="refresh()"
+          (release)="openReleaseDialog($event)"
         />
       } @else if (recommendationLoading()) {
         <p class="quiet">Calculando la recomendación…</p>
@@ -36,6 +39,8 @@
       class="sidebar"
       [detail]="view.detail"
       [assignedResources]="assignedResources()"
+      [releasable]="!closed()"
+      (release)="openReleaseDialog($event)"
     />
   </div>
 } @else if (loading()) {

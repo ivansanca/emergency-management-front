@@ -18,6 +18,7 @@ import {
   INCIDENT_ID,
   INCIDENT_TYPES,
   recommendation,
+  recommendationWithSurplus,
   RESOURCE_TYPES,
 } from './testing/incident-detail-fixtures';
 
@@ -298,6 +299,213 @@ describe('IncidentDetailPage', () => {
     });
   });
 
+  describe('resources left over', () => {
+    const surplus = () => page().querySelector<HTMLElement>('.surplus');
+
+    it('shows nothing when nothing is left over', async () => {
+      await openWith();
+
+      expect(surplus()).toBeNull();
+    });
+
+    it('says how many are left over, each by type and name, with a button to release it', async () => {
+      await openWith(detail(), recommendationWithSurplus());
+
+      expect(text(surplus()!.querySelector('h3')!)).toBe('Sobran 2 recursos');
+      expect(all('.surplus-item').map((item) => text(item))).toEqual([
+        'BRP-21 Autobomba de primera salida - Parque nº 2 Valdáliga Autobomba rural · Asignado desde vie 27 nov, 14:50 Liberar BRP-21',
+        'OLD-7 Tipo desconocido Liberar OLD-7',
+      ]);
+      expect(text(surplus()!)).not.toMatch(/[A-Z]+_[A-Z]+/);
+    });
+
+    it('says it in singular for one resource', async () => {
+      const decision = recommendationWithSurplus();
+      decision.surplus = decision.surplus!.slice(0, 1);
+      await openWith(detail(), decision);
+
+      expect(text(surplus()!.querySelector('h3')!)).toBe('Sobra 1 recurso');
+    });
+  });
+
+  describe('releasing a resource', () => {
+    const RELEASE_URL = `${DETAIL_URL}/assignments/BRP-21/release`;
+    const ENGINE = 'Autobomba de primera salida - Parque nº 2 Valdáliga';
+
+    type ReleaseFrom = '.surplus' | 'em-incident-sidebar';
+
+    async function clickRelease(from: ReleaseFrom) {
+      button('Liberar BRP-21', page().querySelector(from)!)!.click();
+      await settle();
+      return dialog()!;
+    }
+
+    async function openDialog(from: ReleaseFrom) {
+      await openWith(detail(), recommendationWithSurplus());
+      return clickRelease(from);
+    }
+
+    async function confirm(opened: HTMLElement) {
+      button('Liberar', opened)!.click();
+      fixture.detectChanges();
+      return httpTesting.expectOne(RELEASE_URL);
+    }
+
+    /** Detail with the engine released, as the core gives it afterwards. */
+    function releasedDetail(): IncidentDetail {
+      const released = detail();
+      released.assignments![0] = {
+        ...released.assignments![0],
+        releasedAt: '2026-11-27T14:00:00Z',
+      };
+      return released;
+    }
+
+    it.each<ReleaseFrom>(['.surplus', 'em-incident-sidebar'])(
+      'asks first from %s, with the type and the resource',
+      async (from) => {
+        const opened = await openDialog(from);
+
+        expect(text(opened.querySelector('h2')!)).toBe('Liberar recurso');
+        expect(text(opened.querySelector('.resource')!)).toBe(
+          `Tipo Autobomba rural Recurso BRP-21 ${ENGINE}`,
+        );
+
+        button('Cancelar', opened)!.click();
+        await settle();
+        expect(dialog()).toBeNull();
+        expect(text(page().querySelector('.notice')!)).toBe('');
+      },
+    );
+
+    it('releases it and shows the recommendation of the answer, with a replacement', async () => {
+      const opened = await openDialog('.surplus');
+
+      const request = await confirm(opened);
+      expect(request.request.method).toBe('POST');
+      expect(request.request.body).toBeNull();
+      expect(button('Liberando…', opened)?.disabled).toBe(true);
+
+      const after = recommendation();
+      after.needs![2] = { ...after.needs![2], assigned: 0 };
+      request.flush({
+        incidentId: INCIDENT_ID,
+        resourceId: 'BRP-21',
+        resourceName: ENGINE,
+        resourceType: 'RURAL_ENGINE',
+        assignedAt: '2026-11-27T13:50:00Z',
+        releasedAt: '2026-11-27T14:00:00Z',
+        recommendation: { ...after, surplus: [] },
+      });
+      await noticeSays(`Recurso liberado: ${ENGINE}.`);
+
+      // The recommendation comes in the answer: it is not asked for again.
+      httpTesting.expectNone(RECOMMENDATION_URL);
+      await answer(releasedDetail());
+      expect(dialog()).toBeNull();
+      expect(page().querySelector('.surplus')).toBeNull();
+      expect(text(need('Autobomba forestal o rural').querySelector('.count')!)).toBe(
+        '0 de 4 asignados',
+      );
+      expect(text(page().querySelector('em-incident-sidebar section')!)).toContain(
+        'Ningún recurso asignado.',
+      );
+    });
+
+    it('names a resource without name nor type by its id', async () => {
+      await openWith(detail(), recommendationWithSurplus());
+      button('Liberar OLD-7', page().querySelector('.surplus')!)!.click();
+      await settle();
+
+      expect(text(dialog()!.querySelector('.resource')!)).toBe(
+        'Tipo Tipo desconocido Recurso OLD-7',
+      );
+      button('Liberar', dialog()!)!.click();
+      httpTesting
+        .expectOne(`${DETAIL_URL}/assignments/OLD-7/release`)
+        .flush({ resourceId: 'OLD-7', recommendation: recommendation() });
+      await noticeSays('Recurso liberado: OLD-7.');
+      await answer();
+    });
+
+    it('asks for the recommendation again if the answer has none', async () => {
+      const request = await confirm(await openDialog('em-incident-sidebar'));
+
+      request.flush({ incidentId: INCIDENT_ID, resourceId: 'BRP-21' });
+      await noticeSays(`Recurso liberado: ${ENGINE}.`);
+
+      await answer(releasedDetail());
+      expect(page().querySelector('.surplus')).toBeNull();
+    });
+
+    it.each([
+      [409, 'El recurso BRP-21 no está asignado al incidente INC-1'],
+      [404, 'No existe el recurso BRP-21'],
+    ])('closes on a %i, says why and reloads everything', async (status, reason) => {
+      const request = await confirm(await openDialog('.surplus'));
+
+      request.flush({ status, detail: reason }, { status, statusText: 'Error' });
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(text(page().querySelector('.failure')!)).toBe(reason);
+      });
+      expect(page().querySelector('.failure')!.getAttribute('role')).toBe('alert');
+      expect(dialog()).toBeNull();
+
+      const reloads = [DETAIL_URL, RECOMMENDATION_URL, RESOURCES_URL].map((url) =>
+        httpTesting.expectOne(url),
+      );
+      reloads[0].flush(releasedDetail());
+      reloads[1].flush(recommendation());
+      reloads[2].flush(ASSIGNED_RESOURCES);
+      await settle();
+      expect(page().querySelector('.surplus')).toBeNull();
+    });
+
+    it('clears the reason of a refusal once an action works', async () => {
+      const request = await confirm(await openDialog('.surplus'));
+      request.flush(
+        { status: 409, detail: 'El incidente INC-1 está cerrado' },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(text(page().querySelector('.failure')!)).not.toBe('');
+      });
+      await answer(detail(), recommendationWithSurplus());
+
+      const retried = await confirm(await clickRelease('.surplus'));
+      retried.flush({ resourceId: 'BRP-21', recommendation: recommendation() });
+      await noticeSays(`Recurso liberado: ${ENGINE}.`);
+      expect(text(page().querySelector('.failure')!)).toBe('');
+      await answer(releasedDetail());
+    });
+
+    it('keeps the dialog open to try again when the core is not available', async () => {
+      const request = await confirm(await openDialog('.surplus'));
+
+      request.flush({ status: 503 }, { status: 503, statusText: 'Service Unavailable' });
+      await settle();
+
+      expect(text(dialog()!.querySelector('[role="alert"]')!)).toBe(
+        'El núcleo no está disponible.',
+      );
+      expect(button('Liberar', dialog()!)?.disabled).toBe(false);
+      button('Cancelar', dialog()!)!.click();
+      await settle();
+      expect(dialog()).toBeNull();
+    });
+
+    it('offers no release on a closed incident', async () => {
+      const closed = closedDetail();
+      closed.assignments![0] = { ...closed.assignments![0], releasedAt: undefined };
+      await openWith(closed);
+
+      expect(all('.assigned li')).toHaveLength(1);
+      expect(button('Liberar')).toBeUndefined();
+    });
+  });
+
   describe('changing the severity', () => {
     async function openDialog() {
       await openWith();
@@ -471,8 +679,9 @@ describe('IncidentDetailPage', () => {
 
       const assigned = all('.assigned li');
       expect(assigned.map((item) => text(item))).toEqual([
-        'Autobomba de primera salida - Parque nº 2 Valdáliga Autobomba rural · Parque: Valdáliga Desde vie 27 nov, 14:50',
+        'Autobomba de primera salida - Parque nº 2 Valdáliga Autobomba rural · Parque: Valdáliga Desde vie 27 nov, 14:50 Liberar BRP-21',
       ]);
+      expect(all('.history button')).toHaveLength(0);
     });
 
     it('lists detections, assignments and releases from the most recent', async () => {

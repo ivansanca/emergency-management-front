@@ -2,14 +2,18 @@ import { Component, computed, inject, input, linkedSignal, output, signal } from
 import { MatButton } from '@angular/material/button';
 import { apiProblemOf } from '../../../core/api/api-error';
 import type {
+  AssignmentSummary,
   DecisionResponse,
   ResourceNeed,
   ResourceRecommendation,
 } from '../../../core/api/generated/api';
 import { IncidentsApi } from '../../../core/api/incidents-api';
 import { Catalog } from '../../../core/catalog/catalog';
+import { UNKNOWN_TYPE } from '../../../core/catalog/unknown-code';
 import { formatKilometers, formatMinutes } from '../../../shared/format/format';
-import { alternativesName, routeText } from './incident-texts';
+import { MadridDateTimePipe } from '../../../shared/format/format-pipes';
+import { alternativesName, routeText, surplusTitle } from './incident-texts';
+import { ReleaseTarget } from './release-resource-dialog';
 
 interface CandidateView {
   readonly id: string;
@@ -35,6 +39,10 @@ interface NeedView {
   readonly candidates: readonly CandidateView[];
 }
 
+interface SurplusView extends ReleaseTarget {
+  readonly assignedAt: string | undefined;
+}
+
 interface AssignFailure {
   readonly needKey: string;
   readonly message: string;
@@ -48,7 +56,7 @@ interface AssignFailure {
  */
 @Component({
   selector: 'em-recommendation-panel',
-  imports: [MatButton],
+  imports: [MadridDateTimePipe, MatButton],
   templateUrl: './recommendation-panel.html',
   styleUrl: './recommendation-panel.scss',
 })
@@ -60,9 +68,13 @@ export class RecommendationPanel {
   readonly decision = input.required<DecisionResponse>();
   /** Municipality of the incident, to show each route from the station of the resource. */
   readonly incidentZone = input<string | undefined>();
+  /** Assignments of the incident: the surplus of the recommendation does not carry the names. */
+  readonly assignments = input<readonly AssignmentSummary[]>([]);
 
   /** After an assignment, whether it worked or not, the detail and the recommendation are old. */
   readonly changed = output();
+  /** The operator wants to release a resource that is left over. */
+  readonly release = output<ReleaseTarget>();
 
   protected readonly ruleName = computed(() =>
     this.catalog.ruleName(this.decision().incidentType, this.decision().severity),
@@ -70,6 +82,23 @@ export class RecommendationPanel {
   protected readonly needs = computed(() =>
     (this.decision().needs ?? []).map((need, index) => this.needView(need, index)),
   );
+
+  /** Assigned resources that the rule applied no longer counts. */
+  protected readonly surplus = computed(() => {
+    const names = new Map(
+      this.assignments().map((assignment) => [assignment.resourceId, assignment.resourceName]),
+    );
+    return (this.decision().surplus ?? []).map((resource): SurplusView => ({
+      resourceId: resource.resourceId ?? '',
+      name: names.get(resource.resourceId) ?? '',
+      // A resource without a type is not a gap of the catalog: it is not warned about.
+      typeName: resource.resourceType
+        ? this.catalog.resourceTypeName(resource.resourceType)
+        : UNKNOWN_TYPE,
+      assignedAt: resource.assignedAt,
+    }));
+  });
+  protected readonly surplusTitle = computed(() => surplusTitle(this.surplus().length));
 
   private readonly sending = signal<ReadonlySet<string>>(new Set());
   /** Assigned in this recommendation: they stay disabled until the new one arrives without them. */

@@ -19,6 +19,12 @@ import { IncidentHeader } from './incident-header';
 import { IncidentSidebar } from './incident-sidebar';
 import { closedText } from './incident-texts';
 import { RecommendationPanel } from './recommendation-panel';
+import {
+  ReleaseOutcome,
+  ReleaseResourceDialog,
+  ReleaseResourceDialogData,
+  ReleaseTarget,
+} from './release-resource-dialog';
 import { SeverityDialog, SeverityDialogData } from './severity-dialog';
 
 /** New detections and changes made from other consoles show up within this time. */
@@ -77,6 +83,8 @@ export class IncidentDetailPage {
 
   /** The result of the last action, read by screen readers. */
   protected readonly notice = signal('');
+  /** Why the last action was refused, read at once by screen readers. */
+  protected readonly failure = signal('');
 
   constructor() {
     const timer = setInterval(() => this.refresh(), DETAIL_REFRESH_MS);
@@ -99,9 +107,7 @@ export class IncidentDetailPage {
       .subscribe((response) => {
         if (response) {
           const severity = response.incident?.severity ?? 0;
-          this.notice.set(
-            `Gravedad cambiada a ${this.catalog.severity(incident.type, severity).label}.`,
-          );
+          this.tell(`Gravedad cambiada a ${this.catalog.severity(incident.type, severity).label}.`);
           this.refresh();
         }
       });
@@ -123,10 +129,45 @@ export class IncidentDetailPage {
       .afterClosed()
       .subscribe((response) => {
         if (response) {
-          this.notice.set(closedText(response.releasedResources));
+          this.tell(closedText(response.releasedResources));
           this.refresh();
         }
       });
+  }
+
+  protected openReleaseDialog(target: ReleaseTarget): void {
+    this.dialog
+      .open<ReleaseResourceDialog, ReleaseResourceDialogData, ReleaseOutcome>(
+        ReleaseResourceDialog,
+        { data: { ...target, incidentId: this.id() }, width: '32rem' },
+      )
+      .afterClosed()
+      .subscribe((outcome) => {
+        if (!outcome) {
+          return;
+        }
+        if ('refused' in outcome) {
+          // Someone else may have released it or closed the incident: the screen is old.
+          this.notice.set('');
+          this.failure.set(outcome.refused);
+          this.refresh();
+          return;
+        }
+        this.tell(`Recurso liberado: ${target.name || target.resourceId}.`);
+        const recommendation = outcome.released.recommendation;
+        if (recommendation) {
+          this.recommendationResource.set(recommendation);
+        } else {
+          this.recommendationResource.reload();
+        }
+        this.detailResource.reload();
+        this.assignedResource.reload();
+      });
+  }
+
+  private tell(notice: string): void {
+    this.failure.set('');
+    this.notice.set(notice);
   }
 
   private activeAssignments(): number {

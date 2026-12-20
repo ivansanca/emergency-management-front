@@ -10,6 +10,40 @@
   font-weight: 600;
 }
 
+// The heading says what is wrong: the amber mark only draws the eye to it.
+.surplus {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--em-line);
+  border-left: 4px solid var(--em-severity-amber);
+  border-radius: 8px;
+  background-color: #fdf3e9;
+
+  h3 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+}
+
+.surplus-list {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.surplus-item {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--em-line);
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
 .empty {
   margin: 0;
   padding: 1rem;
