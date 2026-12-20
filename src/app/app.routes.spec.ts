@@ -44,15 +44,16 @@ describe('App routes', () => {
   });
 
   it.each([
-    ['/incidentes', 'Incidentes'],
-    ['/recursos', 'Recursos'],
-  ])('shows the provisional page at %s', async (url, title) => {
+    ['/incidentes?status=CLOSED', 'Incidentes', '/api/incidents'],
+    ['/recursos?availability=available', 'Recursos', '/api/resources'],
+  ])('opens the list at %s and asks the core for it', async (url, title, api) => {
     await harness.navigateByUrl(url);
 
     expect(currentUrl()).toBe(url);
     expect(heading()).toBe(title);
-    expect(harness.routeNativeElement?.textContent).toContain('Pendiente');
     expect(documentTitle()).toBe(`${title} · Emergencias Cantabria`);
+    const httpTesting = TestBed.inject(HttpTestingController);
+    expect(httpTesting.match((request) => request.url === api)).toHaveLength(1);
   });
 
   it('opens the form of a new report', async () => {

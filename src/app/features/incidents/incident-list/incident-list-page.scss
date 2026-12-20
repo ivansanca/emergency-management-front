@@ -1,0 +1,216 @@
+:host {
+  display: block;
+  max-width: 110rem;
+  margin: 0 auto;
+}
+
+.header {
+  h1 {
+    margin: 0;
+  }
+
+  .lead {
+    margin: 0.25rem 0 0;
+  }
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: flex-start;
+  margin: 1.25rem 0 1rem;
+}
+
+.filter {
+  display: grid;
+  gap: 0.25rem;
+
+  label {
+    font-weight: 600;
+  }
+
+  select,
+  input {
+    min-width: 11rem;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid #56615d;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: var(--em-ink);
+    font: inherit;
+  }
+
+  input[aria-invalid='true'] {
+    border-color: var(--mat-sys-error);
+    border-width: 2px;
+  }
+}
+
+.interval {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  max-width: 30rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    // For screen readers, with each date: what the interval selects.
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .field-error {
+    flex: 1 1 100%;
+    margin: 0;
+    color: var(--mat-sys-error);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+}
+
+.clear {
+  align-self: flex-end;
+}
+
+.list h2 {
+  font-size: 1.375rem;
+
+  .count {
+    font-weight: 400;
+  }
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--em-line);
+  border-radius: 8px;
+  background-color: #ffffff;
+}
+
+// Fixed widths: the columns do not move when the order or the page changes.
+// A text that does not fit goes on to the next line, and the row grows.
+.incidents {
+  width: 100%;
+  min-width: 62rem;
+  table-layout: fixed;
+
+  th,
+  td {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  th {
+    color: var(--em-ink);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+
+  td {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .mat-column-severity {
+    width: 9%;
+  }
+
+  .mat-column-zoneName {
+    width: 17%;
+  }
+
+  .mat-column-status {
+    width: 10%;
+  }
+
+  .mat-column-source {
+    width: 15%;
+  }
+
+  .mat-column-detectionCount {
+    width: 10%;
+  }
+
+  .mat-column-assignedResources {
+    width: 11%;
+  }
+
+  .mat-column-lastDetectedAt {
+    width: 14%;
+  }
+
+  .mat-column-closedAt {
+    width: 14%;
+  }
+
+  .number {
+    text-align: right;
+  }
+
+  tr.mat-mdc-row {
+    cursor: pointer;
+
+    &:hover {
+      background-color: #e8f1ee;
+
+      .zone {
+        text-decoration: underline;
+      }
+    }
+
+    &:focus-within {
+      background-color: #e8f1ee;
+    }
+  }
+}
+
+.zone {
+  color: var(--em-ink);
+  font-family: var(--em-font-heading);
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+// The text says the state; the border only helps to scan the column.
+.status {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--em-pine);
+  border-radius: 999px;
+  color: var(--em-pine);
+  font-weight: 600;
+
+  &.closed {
+    border-style: dashed;
+    border-color: #56615d;
+    color: #56615d;
+  }
+}
+
+.no-resources {
+  font-weight: 700;
+}
+
+.empty {
+  margin: 1rem 0;
+
+  p {
+    margin: 0 0 0.75rem;
+  }
+}
+
+mat-paginator {
+  background: transparent;
+
+  &.hidden {
+    display: none;
+  }
+}

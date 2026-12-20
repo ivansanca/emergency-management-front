@@ -28,7 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Incidentes filtrados y paginados, el de detección más reciente primero */
+        /** Incidentes filtrados, ordenados y paginados; sin orden, el de detección más reciente primero */
         get: operations["listIncidents"];
         put?: never;
         /** Registra un incidente: lo publica en Kafka y responde cuando Kafka lo confirma */
@@ -542,6 +542,8 @@ export interface operations {
                 from?: string;
                 page?: number;
                 size?: number;
+                /** @description Campo y dirección del orden. La gravedad se ordena por la posición del nivel en la escala de su tipo (IGP 0 a la par que el nivel 1). Los incidentes sin valor van al final en las dos direcciones, y los empates, por la última detección (la más reciente primero) y el id. Sin orden, por la última detección. */
+                sort?: "severity,asc" | "severity,desc" | "zoneName,asc" | "zoneName,desc" | "status,asc" | "status,desc" | "detectionCount,asc" | "detectionCount,desc" | "assignedResources,asc" | "assignedResources,desc" | "lastDetectedAt,asc" | "lastDetectedAt,desc" | "closedAt,asc" | "closedAt,desc";
                 source?: components["schemas"]["IncidentSource"];
                 status?: components["schemas"]["IncidentStatus"];
                 to?: string;
@@ -563,7 +565,7 @@ export interface operations {
                     "application/json": components["schemas"]["PageResponseIncidentSummary"];
                 };
             };
-            /** @description Filtro, página o tamaño no válidos, o intervalo con from posterior a to */
+            /** @description Filtro, orden, página o tamaño no válidos, o intervalo con from posterior a to */
             400: {
                 headers: {
                     [name: string]: unknown;

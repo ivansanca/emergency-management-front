@@ -22,6 +22,7 @@ import {
 } from '../../../core/geocoding/address-search';
 import { GeoPoint, insideCantabria } from '../../../shared/map/cantabria';
 import { MapView } from '../../../shared/map/incident-map';
+import { matchingZones, zoneKey } from '../../../shared/zones/zone-names';
 import {
   NearbyIncidentChoice,
   NearbyIncidentDialog,
@@ -41,7 +42,6 @@ import {
   reportSchema,
   toDetection,
   toReport,
-  zoneKey,
 } from './report-form';
 import { ReportPointMap } from './report-point-map';
 
@@ -137,18 +137,9 @@ export class NewIncidentPage {
   protected readonly types = this.catalog.incidentTypes;
   protected readonly levels = computed(() => this.catalog.levels(this.model().type));
   protected readonly scale = computed(() => this.catalog.scaleName(this.model().type));
-  protected readonly zoneSuggestions = computed(() => {
-    const typed = zoneKey(this.model().zoneName);
-    const matches = this.zones().filter((zone) => zoneKey(zone.name ?? '').includes(typed));
-    // Those that start with what was typed first: «San» gives San Vicente before Pesquera de San….
-    matches.sort(
-      (a, b) =>
-        Number(!zoneKey(a.name ?? '').startsWith(typed)) -
-        Number(!zoneKey(b.name ?? '').startsWith(typed)),
-    );
-    // All of them: the panel scrolls, and the operator can browse the 102 without typing.
-    return matches;
-  });
+  protected readonly zoneSuggestions = computed(() =>
+    matchingZones(this.zones(), this.model().zoneName),
+  );
 
   /** The address chosen in the list, so that writing it in the field does not search again. */
   private readonly selectedAddress = signal<string | undefined>(undefined);

@@ -116,6 +116,15 @@ describe('SituationPage', () => {
     expect(all('.counter.alert')).toHaveLength(1);
   });
 
+  it('takes from the available resources to their list', async () => {
+    await open();
+
+    const link = all<HTMLAnchorElement>('.counter a').find(
+      (candidate) => text(candidate) === 'Recursos disponibles',
+    )!;
+    expect(link.getAttribute('href')).toBe('/recursos?availability=available');
+  });
+
   it('lists the open incidents, the most recently detected first', async () => {
     await open();
 

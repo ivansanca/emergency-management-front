@@ -1,0 +1,26 @@
+<label [for]="inputId()">{{ label() }}</label>
+<input
+  type="text"
+  autocomplete="off"
+  placeholder="Todos"
+  [id]="inputId()"
+  [value]="text()"
+  [matAutocomplete]="zoneOptions"
+  [attr.aria-invalid]="unknown() ? true : null"
+  [attr.aria-describedby]="unknown() ? errorId() : null"
+  (input)="write($event)"
+  (change)="commit()"
+/>
+<mat-autocomplete
+  #zoneOptions="matAutocomplete"
+  autoActiveFirstOption
+  (optionSelected)="choose($event.option.value)"
+  (closed)="apply()"
+>
+  @for (zone of suggestions(); track zone.ineCode) {
+    <mat-option [value]="zone.name">{{ zone.name }}</mat-option>
+  }
+</mat-autocomplete>
+@if (unknown()) {
+  <p class="error" [id]="errorId()">Elige un municipio de la lista.</p>
+}

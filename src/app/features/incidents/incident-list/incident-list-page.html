@@ -1,0 +1,211 @@
+<header class="header">
+  <h1>Incidentes</h1>
+  <p class="lead">Todos los incidentes, abiertos y cerrados.</p>
+</header>
+
+<div class="filters" role="group" aria-label="Filtros">
+  <div class="filter">
+    <label for="incidents-status">Estado</label>
+    <select id="incidents-status" (change)="changeFilter('status', $event)">
+      <option value="" [selected]="!query().status">Todos</option>
+      <option value="ACTIVE" [selected]="query().status === 'ACTIVE'">Abiertos</option>
+      <option value="CLOSED" [selected]="query().status === 'CLOSED'">Cerrados</option>
+    </select>
+  </div>
+  <div class="filter">
+    <label for="incidents-type">Tipo de incendio</label>
+    <select id="incidents-type" (change)="changeFilter('type', $event)">
+      <option value="" [selected]="!query().type">Todos</option>
+      @for (option of types(); track option.code) {
+        <option [value]="option.code" [selected]="option.code === query().type">
+          {{ option.name }}
+        </option>
+      }
+    </select>
+  </div>
+  <div class="filter">
+    <label for="incidents-source">Origen</label>
+    <select id="incidents-source" (change)="changeFilter('source', $event)">
+      <option value="" [selected]="!query().source">Todos</option>
+      @for (option of sources; track option.code) {
+        <option [value]="option.code" [selected]="option.code === query().source">
+          {{ option.name }}
+        </option>
+      }
+    </select>
+  </div>
+  <em-zone-filter
+    inputId="incidents-zone"
+    [zoneCode]="query().zone"
+    (zoneCodeChange)="filterBy('zone', $event)"
+  />
+  <fieldset class="interval">
+    <legend>Activos entre</legend>
+    <div class="filter">
+      <label for="incidents-from">Desde</label>
+      <input
+        id="incidents-from"
+        type="date"
+        [value]="query().from ?? ''"
+        [attr.max]="query().to ?? null"
+        [attr.aria-invalid]="intervalError() ? true : null"
+        [attr.aria-describedby]="intervalError() ? 'interval-error' : null"
+        (change)="changeFilter('from', $event)"
+      />
+    </div>
+    <div class="filter">
+      <label for="incidents-to">Hasta</label>
+      <input
+        id="incidents-to"
+        type="date"
+        [value]="query().to ?? ''"
+        [attr.min]="query().from ?? null"
+        [attr.aria-invalid]="intervalError() ? true : null"
+        [attr.aria-describedby]="intervalError() ? 'interval-error' : null"
+        (change)="changeFilter('to', $event)"
+      />
+    </div>
+    @if (intervalError(); as error) {
+      <p id="interval-error" class="field-error">{{ error }}</p>
+    }
+  </fieldset>
+  @if (filtered()) {
+    <button matButton type="button" class="clear" (click)="clearFilters()">Quitar filtros</button>
+  }
+</div>
+
+<section class="list" aria-labelledby="incidents-title">
+  <h2 id="incidents-title">
+    Resultados
+    @if (loaded()) {
+      <span class="count">({{ total() }} {{ total() === 1 ? 'incidente' : 'incidentes' }})</span>
+    }
+  </h2>
+
+  @if (intervalError()) {
+    <p class="empty">Corrige las fechas para ver los incidentes.</p>
+  } @else if (loaded()) {
+    @if (rows().length > 0) {
+      <div class="table-scroll">
+        <table
+          mat-table
+          matSort
+          class="incidents"
+          aria-labelledby="incidents-title"
+          [dataSource]="rows()"
+          [matSortActive]="query().sort.column"
+          [matSortDirection]="query().sort.direction"
+          (matSortChange)="changeSort($event)"
+        >
+          <ng-container matColumnDef="severity">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">Gravedad</th>
+            <td mat-cell *matCellDef="let row">
+              <em-severity-plate
+                compact
+                plateOnly
+                [type]="row.incident.type"
+                [severity]="row.incident.severity ?? 0"
+              />
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="zoneName">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">Municipio</th>
+            <td mat-cell *matCellDef="let row">
+              <a class="zone" [routerLink]="['/incidentes', row.id]">{{ row.zone }}</a>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">Estado</th>
+            <td mat-cell *matCellDef="let row">
+              <span class="status" [class.closed]="row.closed">{{ row.status }}</span>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="source">
+            <th mat-header-cell *matHeaderCellDef scope="col">Origen</th>
+            <td mat-cell *matCellDef="let row">{{ row.source }}</td>
+          </ng-container>
+          <ng-container matColumnDef="detectionCount">
+            <th
+              mat-header-cell
+              *matHeaderCellDef
+              mat-sort-header
+              arrowPosition="before"
+              scope="col"
+              class="number"
+            >
+              Detecciones
+            </th>
+            <td mat-cell *matCellDef="let row" class="number">{{ row.detections }}</td>
+          </ng-container>
+          <ng-container matColumnDef="assignedResources">
+            <th
+              mat-header-cell
+              *matHeaderCellDef
+              mat-sort-header
+              arrowPosition="before"
+              scope="col"
+              class="number"
+            >
+              Recursos asignados
+            </th>
+            <td mat-cell *matCellDef="let row" class="number">
+              @if (row.resources > 0 || row.closed) {
+                {{ row.resources }}
+              } @else {
+                <span class="no-resources">Sin recursos</span>
+              }
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="lastDetectedAt">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">Última detección</th>
+            <td mat-cell *matCellDef="let row">{{ row.detectedAt }}</td>
+          </ng-container>
+          <ng-container matColumnDef="closedAt">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">Cierre</th>
+            <td mat-cell *matCellDef="let row">{{ row.closedAt }}</td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="columns"></tr>
+          <tr
+            mat-row
+            *matRowDef="let row; columns: columns"
+            [class.closed]="row.closed"
+            (click)="openRow(row, $event)"
+          ></tr>
+        </table>
+      </div>
+    } @else if (total() > 0) {
+      <div class="empty">
+        <p>Esta página ya no tiene incidentes.</p>
+        <button matButton="outlined" type="button" (click)="firstPage()">
+          Ir a la primera página
+        </button>
+      </div>
+    } @else if (filtered()) {
+      <div class="empty">
+        <p>Ningún incidente coincide con los filtros.</p>
+        <button matButton="outlined" type="button" (click)="clearFilters()">Quitar filtros</button>
+      </div>
+    } @else {
+      <p class="empty">No hay incidentes.</p>
+    }
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Actualizando los incidentes" />
+    }
+    <mat-paginator
+      [class.hidden]="total() === 0"
+      [length]="total()"
+      [pageIndex]="query().page"
+      [pageSize]="query().size"
+      [pageSizeOptions]="pageSizes"
+      [showFirstLastButtons]="true"
+      aria-label="Páginas de incidentes"
+      (page)="changePage($event)"
+    />
+  } @else if (failed()) {
+    <p class="empty">No se han podido cargar los incidentes.</p>
+  } @else {
+    <p role="status">Cargando los incidentes…</p>
+    <mat-progress-bar mode="indeterminate" aria-label="Cargando los incidentes" />
+  }
+</section>

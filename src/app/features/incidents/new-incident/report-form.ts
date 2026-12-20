@@ -312,16 +312,6 @@ export function parseDecimal(text: string): number | undefined {
   return Number(normalized);
 }
 
-/** A municipality name as the operator may write it: without case, accents nor extra spaces. */
-export function zoneKey(name: string): string {
-  return name
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase('es')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 /** The request of the core for a valid report: only the place of the chosen option. */
 export function toReport(
   id: string,

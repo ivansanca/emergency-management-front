@@ -9,8 +9,12 @@
       <dt>Abiertos sin recursos asignados</dt>
       <dd>{{ loaded() ? counts().withoutResources : '–' }}</dd>
     </div>
-    <div class="counter">
-      <dt>Recursos disponibles</dt>
+    <div class="counter linked">
+      <dt>
+        <a routerLink="/recursos" [queryParams]="{ availability: 'available' }">
+          Recursos disponibles
+        </a>
+      </dt>
       <dd>{{ counts().availableResources ?? '–' }}</dd>
     </div>
   </dl>

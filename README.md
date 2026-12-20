@@ -6,10 +6,9 @@ avisos. Solo habla con la API REST del núcleo
 ([emergency-management](https://github.com/ivansanca/emergency-management-back)),
 nunca directamente con Kafka ni con Neo4j.
 
-Por ahora tiene la barra superior, la capa de datos, la pantalla de Situación
-(mapa y lista de incidentes abiertos), el alta de avisos y el detalle de un
-incidente; la lista de incidentes y los recursos muestran una página
-provisional.
+Tiene la barra superior, la capa de datos, la pantalla de Situación (mapa y
+lista de incidentes abiertos), el alta de avisos, el detalle de un incidente,
+el histórico de incidentes y los recursos con su alta.
 
 ## Tecnologías
 
@@ -74,7 +73,7 @@ dirección.
 | Ruta                | Pantalla                               |
 | ------------------- | -------------------------------------- |
 | `/situacion`        | Situación (inicio; `/` redirige aquí)  |
-| `/incidentes`       | Lista de incidentes                    |
+| `/incidentes`       | Histórico de incidentes                |
 | `/incidentes/nuevo` | Alta de un aviso (botón «Nuevo aviso») |
 | `/incidentes/:id`   | Detalle de un incidente                |
 | `/recursos`         | Recursos                               |
@@ -89,7 +88,8 @@ En [`features/situation`](src/app/features/situation), la pantalla de inicio:
 
 - **Contadores:** incidentes abiertos, abiertos sin recursos asignados y
   recursos disponibles (`GET /api/resources?available=true`). Cuentan toda la
-  región, sin los filtros.
+  región, sin los filtros. «Recursos disponibles» lleva a
+  `/recursos?availability=available`.
 - **Mapa** (`IncidentMap`, de `shared/map`): un marcador por incidente abierto,
   con el número de su nivel sobre el color de su gravedad. Los avisos dados
   por municipio no traen coordenadas: van en la capital de su municipio, con
@@ -231,6 +231,72 @@ Al enviar:
   el título da la distancia («… abierto a 501 m»); con `match: ZONE`, el
   municipio («… abierto en Cabuérniga») y explica que no se puede medir la
   distancia porque uno de los dos no tiene posición exacta.
+
+### Histórico de incidentes
+
+En [`features/incidents/incident-list`](src/app/features/incidents/incident-list),
+todos los incidentes, abiertos y cerrados, en una tabla de Material:
+gravedad, municipio, estado, origen, detecciones, recursos asignados, última
+detección y cierre (con el año, en hora de Madrid). La gravedad es solo la
+placa («IGP 2»): la descripción queda para los lectores de pantalla y el tipo
+se deduce de la escala. Toda la fila lleva al detalle; el enlace del
+municipio es el camino con el teclado.
+
+- **Filtros**, que aplica el núcleo (`GET /api/incidents`): estado (por
+  defecto todos), tipo, origen, municipio (autocompletar de `/api/zones`, con
+  `ZoneFilter` de `shared/zones`) e intervalo de días. «Desde» y «Hasta» son
+  días enteros en hora de Madrid: se envían como el primer instante de «Desde»
+  y el último de «Hasta» (`madridDay`, que tiene en cuenta los días de 23 y
+  25 h). El núcleo devuelve los incidentes activos en algún momento del
+  intervalo: empezados antes del final y no cerrados antes del inicio. Un
+  intervalo al revés no se pide: se avisa junto a las fechas.
+- **Orden y páginas** en el núcleo: páginas de 20, 50 o 100, con el total, y
+  el orden con `sort` (`campo,asc|desc`). Por defecto, la gravedad más alta
+  primero (`severity,desc`), que el núcleo compara por la posición del nivel
+  en la escala de su tipo. Las cabeceras ordenan por gravedad, municipio,
+  estado, detecciones, recursos asignados, última detección y cierre; Origen
+  no, porque el núcleo no ordena por él (para eso está el filtro).
+- **Dirección:** filtros, orden y página van en la URL
+  (`?status=CLOSED&zone=39014&sort=closedAt&direction=desc&page=2&size=50`),
+  así que siguen al volver del detalle. Cambiar un filtro o el orden vuelve a
+  la primera página.
+- Recarga cada 30 s la misma página; si falla, sigue lo último que llegó.
+- Vacíos: «No hay incidentes», «Ningún incidente coincide con los filtros»
+  (con «Quitar filtros») y, si la página de la URL ya no existe, «Ir a la
+  primera página».
+
+### Recursos
+
+En [`features/resources`](src/app/features/resources): código, nombre, tipo
+(nombre del catálogo), aéreo, municipio del parque y estado.
+
+- **Estado**, que se deduce en la consola: «Disponible», «Asignado a» con el
+  título del incidente y enlace a su detalle, o «Fuera de servicio» (no
+  disponible y sin incidente: se dio de alta sin marcar «Disponible»). El
+  núcleo los mezcla en `available=false`; la consola los separa por
+  `assignedIncidentId`. Los títulos salen de los incidentes abiertos, que son
+  los únicos con recursos. Cada estado lleva texto y una marca de distinta
+  forma, no solo color.
+- **Filtros** en la URL (`?type=…&zone=…&availability=available|assigned|outOfService`).
+  Tipo y municipio los aplica el núcleo; la disponibilidad, la consola, para
+  poder contar arriba el total, los disponibles, los asignados y, si hay, los
+  fuera de servicio de lo que dejan el tipo y el municipio.
+- **Orden y páginas** en la consola, porque el núcleo devuelve la lista
+  entera: por defecto por municipio y código; las cabeceras ordenan
+  (`?sort=code&direction=desc`), siempre con el código para deshacer empates.
+- Recarga cada 30 s, como las demás.
+- **Nuevo recurso:** diálogo con Signal Forms (código, nombre, tipo,
+  municipio del parque y «Disponible», marcado). Con 201 se cierra, lo dice y
+  recarga. Un 409 va junto al código («Ya existe un recurso con el código
+  X.»); un 400 de zona o tipo, junto a su campo con un texto de la consola
+  (el del núcleo nombra códigos); cualquier otro 400, en el diálogo.
+
+En las dos tablas, cada cabecera ordena en un ciclo de tres pulsaciones:
+ascendente, descendente y, la tercera, vuelta al orden por defecto
+(`list-sort.ts` en `shared/table`). La flecha y `aria-sort` dicen el orden, sin
+texto aparte. Las columnas tienen ancho fijo (`table-layout: fixed`), para que
+no se muevan al ordenar ni al cambiar de página: un texto largo se parte en
+varias líneas y la fila crece, sin puntos suspensivos.
 
 ## Estructura
 
